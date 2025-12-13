@@ -1,0 +1,598 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:easy_localization/easy_localization.dart';
+
+// --- App Screens ---
+import 'home.dart';
+import 'logs.dart';
+import 'settings.dart';
+import 'addSales.dart';
+import 'salesGraph.dart';
+
+// ======================================================
+// 1. DATA STORAGE CLASS (Singleton)
+// ======================================================
+class SalesStorage {
+  static final SalesStorage _instance = SalesStorage._internal();
+  factory SalesStorage() => _instance;
+  SalesStorage._internal();
+
+  final List<Map<String, String>> salesList = [];
+
+  Future<void> loadSales() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = prefs.getString('sales_list');
+    if (data != null) {
+      final List<dynamic> jsonList = jsonDecode(data);
+      salesList.clear();
+      salesList.addAll(jsonList.map((e) => Map<String, String>.from(e)));
+    }
+  }
+
+  Future<void> saveSales() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sales_list', jsonEncode(salesList));
+  }
+}
+
+// ======================================================
+// 2. HELPER FUNCTIONS
+// ======================================================
+
+List<String> getLocalizedMonths(BuildContext context) {
+  return List.generate(12, (i) => tr('months.${i + 1}', context: context));
+}
+
+String getMonthYearKey(BuildContext context, DateTime date) {
+  final months = getLocalizedMonths(context);
+  final monthName = months[date.month - 1];
+  return "$monthName ${date.year}";
+}
+
+// Group Sales Logic
+Map<String, List<Map<String, String>>> _groupSalesByMonthYear(
+  BuildContext context,
+  List<Map<String, String>> salesList,
+) {
+  // Sort by date descending (Newest first)
+  salesList.sort((a, b) {
+    final dateTimeA = DateTime.parse("${a['date']} ${a['time']}");
+    final dateTimeB = DateTime.parse("${b['date']} ${b['time']}");
+    return dateTimeB.compareTo(dateTimeA);
+  });
+
+  final Map<String, List<Map<String, String>>> grouped = {};
+  final months = getLocalizedMonths(context);
+
+  for (var sale in salesList) {
+    try {
+      final date = DateTime.parse(sale['date']!);
+      final key = getMonthYearKey(context, date);
+
+      grouped.putIfAbsent(key, () => []);
+      grouped[key]!.add(sale);
+    } catch (_) {
+      // Skip invalid entries
+    }
+  }
+
+  // Sort keys (Month-Year) descending
+  final sortedKeys = grouped.keys.toList()
+    ..sort((a, b) {
+      final yearA = int.tryParse(a.split(' ').last) ?? 0;
+      final yearB = int.tryParse(b.split(' ').last) ?? 0;
+      if (yearA != yearB) return yearB.compareTo(yearA);
+
+      final monthIndexA = months.indexOf(a.split(' ').first);
+      final monthIndexB = months.indexOf(b.split(' ').first);
+      return monthIndexB.compareTo(monthIndexA);
+    });
+
+  return {for (var k in sortedKeys) k: grouped[k]!};
+}
+
+// ======================================================
+// 3. MAIN WIDGET: SalesPage
+// ======================================================
+
+class SalesPage extends StatefulWidget {
+  final bool openAddDialog;
+  const SalesPage({super.key, this.openAddDialog = false});
+
+  @override
+  State<SalesPage> createState() => _SalesPageState();
+}
+
+class _SalesPageState extends State<SalesPage> {
+  // --- State Variables ---
+  int _selectedIndex = 2;
+  final List<Map<String, String>> _salesList = SalesStorage().salesList;
+  List<Map<String, String>> _filteredSales = [];
+
+  // Filters
+  String? _selectedMonth;
+  String? _selectedYear;
+  List<String> years = [];
+
+  // --- Helpers ---
+  List<String> get months => List.generate(
+      12, (i) => tr('months.${i + 1}')); // Fetch current localized months
+
+  // --- Lifecycle ---
+  @override
+  void initState() {
+    super.initState();
+    _filteredSales = List.from(SalesStorage().salesList);
+
+    // Extract available years
+    final existingYears = _salesList
+        .map((sale) => DateTime.parse(sale['date']!).year.toString())
+        .toSet()
+        .toList();
+    existingYears.sort((a, b) => b.compareTo(a));
+    years = existingYears;
+
+    // Auto-open add dialog if requested (e.g. from Quick Actions)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.openAddDialog) {
+        _openAddDialog();
+      }
+    });
+  }
+
+  // --- Logic: Add / Delete / Filter ---
+
+  Future<void> _openAddDialog() async {
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => const AddSalesDialog(),
+    );
+
+    if (result != null) {
+      setState(() {
+        _salesList.insert(0, result);
+
+        // Update list immediately if no filter is active
+        if (_selectedMonth == null && _selectedYear == null) {
+          _filteredSales.insert(0, result);
+        } else {
+          _applyFilter();
+        }
+
+        // Add new year if needed
+        final year = DateTime.parse(result['date']!).year.toString();
+        if (!years.contains(year)) {
+          years.add(year);
+          years.sort((a, b) => b.compareTo(a));
+        }
+      });
+
+      await SalesStorage().saveSales();
+    }
+  }
+
+  Future<bool> _showDeleteDialog(BuildContext context) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        icon: const Icon(
+          Icons.delete_forever_outlined,
+          color: Colors.red,
+          size: 40,
+        ),
+        title: Text(
+          "delete_confirm_msg".tr(), // Fixed key name
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15),
+        ),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Colors.grey),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              "cancel".tr(),
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFc82729),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text("delete".tr()),
+          ),
+        ],
+      ),
+    );
+
+    return result ?? false;
+  }
+
+  void _applyFilter() {
+    setState(() {
+      _filteredSales = _salesList.where((sale) {
+        final date = DateTime.parse(sale['date']!.trim());
+
+        // Month Filter
+        final monthName = tr('months.${date.month}');
+        final monthMatch =
+            _selectedMonth == null || _selectedMonth == monthName;
+
+        // Year Filter
+        final yearMatch = _selectedYear == null ||
+            _selectedYear!.trim() == date.year.toString();
+
+        return monthMatch && yearMatch;
+      }).toList();
+    });
+  }
+
+  void _resetFilter() {
+    setState(() {
+      _selectedMonth = null;
+      _selectedYear = null;
+      _filteredSales = List.from(_salesList);
+    });
+  }
+
+  // --- Navigation Logic ---
+  void _onItemTapped(int index) async {
+    if (index == 2) return; // Already on Sales
+
+    if (index == 0) {
+      final prefs = await SharedPreferences.getInstance();
+      final marketPrice = prefs.getString('market_price') ?? "0";
+      await Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) =>
+              HomePage(title: 'QSAC', initialMarketPrice: marketPrice),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+        ),
+      );
+    } else if (index == 1) {
+      await Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) => const LogsPage(),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+        ),
+      );
+    } else if (index == 3) {
+      final prefs = await SharedPreferences.getInstance();
+      final marketPrice = prefs.getString('market_price') ?? "0";
+      final notificationsEnabled =
+          prefs.getBool('notifications_enabled') ?? false;
+      await Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) => SettingsPage(
+            initialMarketPrice: marketPrice,
+            notificationsEnabled: notificationsEnabled,
+          ),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+        ),
+      );
+    }
+
+    if (mounted) setState(() => _selectedIndex = index);
+  }
+
+  // --- UI Build ---
+  @override
+  Widget build(BuildContext context) {
+    final groupedSales = _groupSalesByMonthYear(context, _filteredSales);
+
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      backgroundColor: const Color(0xFFe9e7e8),
+
+      // AppBar
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF3f2e26),
+        automaticallyImplyLeading: false,
+        flexibleSpace: Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text('sales_title'.tr(),
+                  style: const TextStyle(color: Colors.white, fontSize: 18)),
+            ],
+          ),
+        ),
+      ),
+
+      // Body
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            children: [
+              // 1. Sales Graph
+              SalesGraphWidget(
+                salesList: _filteredSales,
+                maxY: 5000,
+              ),
+
+              const SizedBox(height: 20),
+
+              // 2. Filters
+              SizedBox(
+                height: 40,
+                width: double.infinity,
+                child: Row(
+                  children: [
+                    // Month Dropdown
+                    _buildDropdownContainer(
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          hint: Text('month'.tr(),
+                              style: const TextStyle(fontSize: 12)),
+                          value: _selectedMonth,
+                          isExpanded: true,
+                          items: months.map((month) {
+                            return DropdownMenuItem(
+                              value: month,
+                              child: Text(month,
+                                  style: const TextStyle(fontSize: 12)),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            _selectedMonth = value;
+                            _applyFilter();
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 10),
+
+                    // Year Dropdown
+                    _buildDropdownContainer(
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          hint: Text('year'.tr(),
+                              style: const TextStyle(fontSize: 12)),
+                          value: _selectedYear,
+                          isExpanded: true,
+                          items: years.map((year) {
+                            return DropdownMenuItem(
+                              value: year,
+                              child: Text(year,
+                                  style: const TextStyle(fontSize: 12)),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            _selectedYear = value;
+                            _applyFilter();
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 10),
+
+                    // Reset Button
+                    GestureDetector(
+                      onTap: _resetFilter,
+                      child: Container(
+                        alignment: Alignment.center,
+                        width: 80,
+                        height: 35,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDAAB80),
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                        child: Text(
+                          'reset'.tr(),
+                          style: const TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // 3. Sales List
+              if (groupedSales.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 50),
+                  child: Text("no_sales_data".tr(),
+                      style: const TextStyle(color: Colors.grey)),
+                )
+              else
+                Column(
+                  children: groupedSales.entries.map((entry) {
+                    final monthYear = entry.key;
+                    final sales = entry.value;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Header
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          child: Text(
+                            monthYear,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ),
+
+                        // List Items
+                        Column(
+                          children: sales.map((sale) {
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Slidable(
+                                key: ValueKey(sale['date']),
+                                endActionPane: ActionPane(
+                                  motion: const DrawerMotion(),
+                                  extentRatio: 0.4,
+                                  children: [
+                                    // Edit
+                                    SlidableAction(
+                                      onPressed: (context) async {
+                                        final result = await showDialog<
+                                            Map<String, String>>(
+                                          context: context,
+                                          barrierDismissible: true,
+                                          builder: (context) => AddSalesDialog(
+                                              existingSale: sale),
+                                        );
+
+                                        if (result != null) {
+                                          setState(() {
+                                            final index =
+                                                _salesList.indexOf(sale);
+                                            if (index != -1) {
+                                              _salesList[index] = result;
+                                            }
+                                            _applyFilter();
+                                          });
+                                          await SalesStorage().saveSales();
+                                        }
+                                      },
+                                      backgroundColor: Colors.blue,
+                                      foregroundColor: Colors.white,
+                                      icon: Icons.edit,
+                                    ),
+                                    // Delete
+                                    SlidableAction(
+                                      onPressed: (context) async {
+                                        final confirm =
+                                            await _showDeleteDialog(context);
+                                        if (confirm) {
+                                          setState(() {
+                                            _salesList.remove(sale);
+                                            _filteredSales.remove(sale);
+                                          });
+                                          await SalesStorage().saveSales();
+                                        }
+                                      },
+                                      backgroundColor: Colors.red,
+                                      foregroundColor: Colors.white,
+                                      icon: Icons.delete,
+                                    ),
+                                  ],
+                                ),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.white,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        "${DateFormat('MM/dd/yyyy').format(DateTime.parse(sale['date']!))} • ${sale['time']}",
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.black54),
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                          "${'sale_kilo'.tr()}: ${sale['kilo']} kg"), // Hardcoded unit as requested
+                                      Text(
+                                          "${'sale_price'.tr()}: ${sale['price']} PHP"), // Hardcoded currency as requested
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 5),
+                      ],
+                    );
+                  }).toList(),
+                )
+            ],
+          ),
+        ),
+      ),
+
+      // Bottom Nav
+      bottomNavigationBar: BottomNavigationBar(
+        backgroundColor: const Color(0xFFE9DFD5),
+        currentIndex: _selectedIndex,
+        onTap: _onItemTapped,
+        selectedItemColor: const Color(0xFF573826),
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed,
+        iconSize: 27,
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+          BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.attach_money), label: 'Sales'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.settings), label: 'Settings'),
+        ],
+        elevation: 5,
+      ),
+
+      // Floating Action Button
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 100),
+        child: FloatingActionButton(
+          onPressed: _openAddDialog,
+          backgroundColor: const Color(0xFF573826),
+          child: const Icon(Icons.add, color: Colors.white),
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
+    );
+  }
+
+  // Helper Widget for Dropdown Containers
+  Widget _buildDropdownContainer({required Widget child}) {
+    return Container(
+      width: 110,
+      height: 35,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDBDBDB),
+        borderRadius: BorderRadius.circular(50),
+        border: Border.all(color: const Color.fromARGB(255, 148, 148, 148)),
+      ),
+      child: child,
+    );
+  }
+}
