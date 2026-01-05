@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qsac/logs.dart';
 import 'home.dart';
 import 'sales.dart';
+import 'sorting_service.dart';
 import 'marketPrice.dart';
 import 'language.dart';
 import 'connectedDevice.dart';
@@ -148,22 +149,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     width: double.infinity,
-                    height: 60,
+                    // height: 60,
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          'allow_notifications'.tr(),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            color: Color(0xFF565656),
-                            fontWeight: FontWeight.w400,
+                        Expanded(
+                          child: Text(
+                            'allow_notifications'.tr(),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              color: Color(0xFF565656),
+                              fontWeight: FontWeight.w400,
+                            ),
+                            // maxLines: 2, // Optionally restrict max lines if needed
+                            // overflow: TextOverflow.ellipsis, // Optionally show ellipsis if maxLines is set
                           ),
                         ),
+
+                        const SizedBox(width: 10),
 
                         //ON/OFF switch
                         Switch(
@@ -694,32 +702,49 @@ class _SettingsPageState extends State<SettingsPage> {
                                         width: 20), 
                                     Expanded(
                                       child: ElevatedButton(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.red,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 12),
+                                        ),
                                         onPressed: () async {
+                                          // 1. Clear SharedPreferences (Storage)
+                                          // This deletes the saved files for Market Price, Sales, and Logs (if saved in prefs)
                                           final prefs = await SharedPreferences
                                               .getInstance();
                                           await prefs.clear();
 
+                                          // 2. Clear Sales Data (Memory)
+                                          // This wipes the list currently displayed on the Sales Page
+                                          SalesStorage().salesList.clear();
+
+                                          // 3. Clear Sorting Logs (Memory)
+                                          // This wipes the list currently displayed on the Logs Page
+                                          // (Assuming you have a singleton 'instance' and a 'sessions' list)
+                                          SortingService.instance.sessions
+                                              .clear();
+                                          // If SortingService uses a database/file internally, call its clear method:
+                                          // await SortingService.instance.clearAllData();
+
+                                          // 4. Reset Local Settings Variables
                                           setState(() {
                                             _marketPrice = "0";
                                             _notificationsEnabled = false;
                                           });
 
-                                          // ignore: use_build_context_synchronously
-                                          Navigator.of(context).pop();
+                                          // 5. Close Dialog
+                                          if (context.mounted) {
+                                            Navigator.of(context).pop();
+                                          }
                                         },
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: Colors.red,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                                8), 
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                              vertical:
-                                                  1), 
-                                        ),
                                         child: Text(
                                           'reset'.tr(),
-                                          style: const TextStyle(color: Colors.white),
+                                          style: const TextStyle(
+                                              color: Colors.white),
                                         ),
                                       ),
                                     ),

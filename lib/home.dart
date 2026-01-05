@@ -206,13 +206,10 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
 
+      bottomNavigationBar: _buildBottomNavBar(),
+
       // --- Body with Bottom Nav Overlay ---
-      body: Stack(
-        children: [
-          _buildBodyContent(), // The main scrollable content
-          _buildBottomNavBar(), // Floating bottom nav
-        ],
-      ),
+      body: _buildBodyContent()
     );
   }
 
@@ -257,7 +254,7 @@ class _HomePageState extends State<HomePage> {
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 100),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         children: [
           // 1. Today's Record Card (Conditional)
@@ -289,24 +286,34 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 20),
 
           // 5. Recent Activity Logs
-          _buildRecentLogs(),
+          _buildRecentLogs(context),
           const SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  // --- SECTION: Recent Logs ---
-  Widget _buildRecentLogs() {
+  // --- SECTION: Recent Logs (Responsive Version) ---
+  Widget _buildRecentLogs(BuildContext context) {
     final finishedSessions =
         _sortingService.sessions.where((s) => !s.isInProcess).toList();
+
     finishedSessions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final recentSessions = finishedSessions.take(5).toList();
 
     if (recentSessions.isEmpty) return const SizedBox.shrink();
 
+    final screenWidth = MediaQuery.of(context).size.width;
+
+    // Adaptive padding for mobile / tablet
+    final horizontalPadding = screenWidth >= 900
+        ? screenWidth * 0.15
+        : screenWidth >= 600
+            ? screenWidth * 0.10
+            : 15.0;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 15),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -319,13 +326,17 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 10),
-          Column(
-            children: recentSessions.map((session) {
+
+          // Safe list rendering
+          ListView.builder(
+            itemCount: recentSessions.length,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemBuilder: (context, index) {
               return SessionCard(
-                session: session,
-                // Note: Slide-to-delete is disabled here (no onDelete passed)
+                session: recentSessions[index],
               );
-            }).toList(),
+            },
           ),
         ],
       ),
@@ -391,18 +402,24 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(height: 12),
                     const Divider(color: Colors.white, thickness: 0.8),
                     const SizedBox(height: 8),
+
+                    // --- FIXED: Estimate Row ---
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        SizedBox(
-                          width: 135,
+                        Flexible(
+                          // Allows text to wrap or shrink if needed
                           child: Text(
                             "estimated_price".tr(),
                             style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w400),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        const SizedBox(
+                            width: 6), // Spacing between label and price
                         Text(
                           sales,
                           style: const TextStyle(
@@ -417,10 +434,11 @@ class _HomePageState extends State<HomePage> {
               ),
               // Cacao Image
               Padding(
-                padding: const EdgeInsets.only(top: 30, right: 15),
+                padding: const EdgeInsets.only(
+                    top: 30, right: 0, left: 10), // Adjusted padding
                 child: SizedBox(
-                  width: 110,
-                  height: 110,
+                  width: 100, // Slightly reduced width to give text more room
+                  height: 100,
                   child: Image.asset('assets/cacao1.png', fit: BoxFit.contain),
                 ),
               ),
@@ -439,8 +457,9 @@ class _HomePageState extends State<HomePage> {
   }) {
     return Row(
       children: [
+        // Count
         SizedBox(
-          width: 35,
+          width: 35, // Kept this small fixed width for basic number alignment
           child: Text(
             count.toString(),
             style: const TextStyle(
@@ -450,8 +469,8 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-        SizedBox(
-          width: 100,
+        // Label - FIXED: Uses Expanded to fill space and prevent overflow
+        Expanded(
           child: Text(
             label,
             style: const TextStyle(
@@ -459,8 +478,12 @@ class _HomePageState extends State<HomePage> {
               fontSize: 14,
               fontWeight: FontWeight.w400,
             ),
+            overflow: TextOverflow.ellipsis, // Adds "..." if text is too long
+            maxLines: 1,
           ),
         ),
+        const SizedBox(width: 4),
+        // Weight
         Text(
           "- ${weight}g",
           style: const TextStyle(
@@ -473,21 +496,22 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // --- SECTION: Quick Action Buttons (Horizontal Scroll) ---
+  // --- SECTION: Quick Action Buttons (Fixed Grid Layout) ---
   Widget _buildQuickActions() {
-    return SizedBox(
-      height: 33,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            const SizedBox(width: 20),
-            // Add Sales
-            _buildQuickButton(
-              "add_sales".tr(),
-              const Color(0xFF86543C),
-              () {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment:
+            CrossAxisAlignment.start, // Aligns icons to the top if text wraps
+        children: [
+          // 1. Add Sales
+          Expanded(
+            child: _buildGridButton(
+              label: "add_sales".tr(),
+              icon: Icons.attach_money_outlined,
+              iconColor: const Color(0xFF86543C),
+              onTap: () {
                 Navigator.pushReplacement(
                   context,
                   PageRouteBuilder(
@@ -499,11 +523,16 @@ class _HomePageState extends State<HomePage> {
                 );
               },
             ),
-            // Market Price
-            _buildQuickButton(
-              "market_price".tr(),
-              const Color(0xFFDAAB80),
-              () {
+          ),
+          const SizedBox(width: 5), // Small gap between buttons
+
+          // 2. Market Price
+          Expanded(
+            child: _buildGridButton(
+              label: "market_price".tr(),
+              icon: Icons.price_change,
+              iconColor: const Color(0xFFDAAB80),
+              onTap: () {
                 Navigator.push(
                   context,
                   PageRouteBuilder(
@@ -520,11 +549,16 @@ class _HomePageState extends State<HomePage> {
                 );
               },
             ),
-            // Logs Data
-            _buildQuickButton(
-              "logs_data".tr(),
-              const Color(0xFF8F5F4F),
-              () {
+          ),
+          const SizedBox(width: 5),
+
+          // 3. Logs Data
+          Expanded(
+            child: _buildGridButton(
+              label: "logs_data".tr(),
+              icon: Icons.description,
+              iconColor: const Color(0xFF8F5F4F),
+              onTap: () {
                 Navigator.pushReplacement(
                   context,
                   PageRouteBuilder(
@@ -535,11 +569,16 @@ class _HomePageState extends State<HomePage> {
                 );
               },
             ),
-            // Devices
-            _buildQuickButton(
-              "devices".tr(),
-              const Color(0xFFD1B9A6),
-              () {
+          ),
+          const SizedBox(width: 5),
+
+          // 4. Devices
+          Expanded(
+            child: _buildGridButton(
+              label: "devices".tr(),
+              icon: Icons.router,
+              iconColor: const Color(0xFFD1B9A6),
+              onTap: () {
                 Navigator.push(
                   context,
                   PageRouteBuilder(
@@ -550,34 +589,77 @@ class _HomePageState extends State<HomePage> {
                 );
               },
             ),
-            // User Guide
-            _buildQuickButton(
-              "user_guide".tr(),
-              const Color(0xFF573826),
-              () {},
-            ),
-            const SizedBox(width: 16),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   // --- Helper for Quick Buttons ---
-  Widget _buildQuickButton(String label, Color color, VoidCallback onTap) {
-    return GestureDetector(
+  // Widget _buildQuickButton(String label, Color color, VoidCallback onTap) {
+  //   return GestureDetector(
+  //     onTap: onTap,
+  //     child: Container(
+  //       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+  //       margin: const EdgeInsets.only(right: 12),
+  //       decoration: BoxDecoration(
+  //           color: color, borderRadius: BorderRadius.circular(50)),
+  //       child: Center(
+  //         child: Text(label,
+  //             style: const TextStyle(
+  //                 color: Colors.white,
+  //                 fontWeight: FontWeight.bold,
+  //                 fontSize: 11)),
+  //       ),
+  //     ),
+  //   );
+  // }
+
+  // --- NEW Helper for Grid Buttons (Circular Icon Style) ---
+  Widget _buildGridButton({
+    required String label,
+    required IconData icon,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-        margin: const EdgeInsets.only(right: 12),
-        decoration: BoxDecoration(
-            color: color, borderRadius: BorderRadius.circular(50)),
-        child: Center(
-          child: Text(label,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+            vertical: 10, horizontal: 2), // Added horizontal padding
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+              ),
+              child: Icon(
+                icon,
+                size: 28,
+                color: iconColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Updated Text Widget
+            Text(
+              label,
+              textAlign: TextAlign.center, // Center the text
+              maxLines: 2, // Allow text to wrap to 2 lines
+              overflow:
+                  TextOverflow.ellipsis, // Add "..." if it's still too long
               style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11)),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF3f2e26),
+                height: 1.1, // Tighter line height for wrapped text
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -610,10 +692,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   // --- SECTION: Estimate Calculator & Sorting Graph ---
-  Widget _buildEstimateAndStats() {
+ Widget _buildEstimateAndStats() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
       child: Row(
+        // Align to top so if one is taller, the other stays at the top
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: _buildEstimateCard()),
           const SizedBox(width: 10),
@@ -626,128 +710,133 @@ class _HomePageState extends State<HomePage> {
   // Calculator Widget
   Widget _buildEstimateCard() {
     return Container(
-      height: 200,
+      // height: 200, // <--- REMOVED: Allows card to grow with text
       decoration: BoxDecoration(
           color: Colors.white, borderRadius: BorderRadius.circular(8)),
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text("estimate_price".tr(),
-              style: const TextStyle(
-                  color: Color(0xFF737373),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500)),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Text("market_price_label".tr(),
-                  style: const TextStyle(
-                      fontSize: 12, color: Color.fromARGB(221, 29, 29, 29))),
-              const Spacer(),
-              Text(
-                "$_marketPrice/kg",
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("estimate_price".tr(),
                 style: const TextStyle(
-                    fontSize: 13, color: Color.fromARGB(221, 29, 29, 29)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey, width: 1),
-                borderRadius: BorderRadius.circular(8)),
-            child: Row(
+                    color: Color(0xFF737373),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500)),
+            const SizedBox(height: 10),
+            Row(
               children: [
+                // Expanded ensures the label wraps instead of pushing the price off
                 Expanded(
-                  child: TextField(
-                    controller: _kiloControllerHome,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      hintText: "0",
-                      hintStyle: TextStyle(color: Colors.grey),
-                      border: InputBorder.none,
-                    ),
-                  ),
+                  child: Text("market_price_label".tr(),
+                      style: const TextStyle(
+                          fontSize: 12,
+                          color: Color.fromARGB(221, 29, 29, 29))),
                 ),
-                const Text("kg",
-                    style: TextStyle(
-                        color: Colors.black54, fontWeight: FontWeight.w500)),
+                const SizedBox(width: 4),
+                Text(
+                  "$_marketPrice/kg",
+                  style: const TextStyle(
+                      fontSize: 13, color: Color.fromARGB(221, 29, 29, 29)),
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 5),
-          Container(
-            width: double.infinity,
-            height: 50,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade400, width: 1),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(
-                    _estimatedPrice == 0
-                        ? "0"
-                        : _estimatedPrice.toStringAsFixed(2),
-                    style: TextStyle(
-                      color: _estimatedPrice == 0 ? Colors.grey : Colors.black,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+            const SizedBox(height: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey, width: 1),
+                  borderRadius: BorderRadius.circular(8)),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _kiloControllerHome,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        hintText: "0",
+                        hintStyle: TextStyle(color: Colors.grey),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 8),
+                      ),
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                const SizedBox(width: 6),
-                const Text("PHP",
-                    style: TextStyle(
-                        color: Colors.black54, fontWeight: FontWeight.bold)),
-              ],
+                  const Text("kg",
+                      style: TextStyle(
+                          color: Colors.black54, fontWeight: FontWeight.w500)),
+                ],
+              ),
             ),
-          ),
-        ]),
+            const SizedBox(height: 5),
+            Container(
+              width: double.infinity,
+              height: 50,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey.shade400, width: 1),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      _estimatedPrice == 0
+                          ? "0"
+                          : _estimatedPrice.toStringAsFixed(2),
+                      style: TextStyle(
+                        color:
+                            _estimatedPrice == 0 ? Colors.grey : Colors.black,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text("PHP",
+                      style: TextStyle(
+                          color: Colors.black54, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   // Sorting Graph Widget
-  Widget _buildSortingCard() {
+ Widget _buildSortingCard() {
     return SizedBox(
-      height: 200,
+      height:
+          200, // <--- KEEP THIS. The graph needs a fixed height to avoid crashing.
       child: HomeSortingGraphWidget(sessions: _sortingService.sessions),
     );
   }
 
   // --- SECTION: Bottom Navigation Bar ---
   Widget _buildBottomNavBar() {
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: ClipRRect(
-        child: BottomNavigationBar(
-          backgroundColor: const Color(0xFFE9DFD5),
-          currentIndex: _selectedIndex,
-          onTap: _onItemTapped,
-          selectedItemColor: const Color(0xFF573826),
-          unselectedItemColor: Colors.grey,
-          type: BottomNavigationBarType.fixed,
-          iconSize: 27,
-          items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.description), label: 'Logs'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.attach_money), label: 'Sales'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.settings), label: 'Settings'),
-          ],
-          elevation: 5,
-        ),
+    return ClipRRect(
+      child: BottomNavigationBar(
+        backgroundColor: const Color(0xFFE9DFD5),
+        currentIndex: _selectedIndex,
+        onTap: _onItemTapped,
+        selectedItemColor: const Color(0xFF573826),
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed,
+        iconSize: 27,
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+          BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.attach_money), label: 'Sales'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.settings), label: 'Settings'),
+        ],
+        elevation: 5,
       ),
     );
   }

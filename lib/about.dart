@@ -121,7 +121,7 @@ class AboutPage extends StatelessWidget {
               _buildSectionTitle('adviser_title'.tr()),
               const SizedBox(height: 8),
               _buildDeveloperCard(
-                  "Ariel V. Ando, MEng-CpE", 'role_adviser'.tr()),
+                  "Ariel V. Ando, MEng-CpE", 'Research Adviser'.tr()),
 
               const SizedBox(height: 24),
 

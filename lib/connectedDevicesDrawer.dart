@@ -60,7 +60,9 @@ class _ConnectedDevicesDrawerState extends State<ConnectedDevicesDrawer> {
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                       ),
-                      overflow: TextOverflow.ellipsis,
+                      // <--- Fix 1: Allow header to wrap to 2 lines
+                      maxLines: 2,
+                      overflow: TextOverflow.visible,
                     ),
                   ),
                 ],
@@ -78,21 +80,28 @@ class _ConnectedDevicesDrawerState extends State<ConnectedDevicesDrawer> {
                     )
                   : _connectedDevices.isEmpty
                       ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.link_off,
-                                  color: Colors.white38, size: 40),
-                              const SizedBox(height: 10),
-                              Text(
-                                tr('no_devices'),
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 14,
+                          child: Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 16.0),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.link_off,
+                                    color: Colors.white38, size: 40),
+                                const SizedBox(height: 10),
+                                Text(
+                                  tr('no_devices'),
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  // <--- Fix 2: Safety for empty state text
+                                  maxLines: 3,
+                                  overflow: TextOverflow.visible,
                                 ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         )
                       : ListView.separated(
@@ -102,18 +111,19 @@ class _ConnectedDevicesDrawerState extends State<ConnectedDevicesDrawer> {
                             return ListTile(
                               contentPadding:
                                   const EdgeInsets.symmetric(horizontal: 16.0),
-                              
                               title: Text(
                                 _connectedDevices[index],
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,
                                 ),
+                                // <--- Fix 3: Allow long device names to wrap
+                                maxLines: 2,
+                                overflow: TextOverflow.visible,
                               ),
                               onTap: () {
                                 // Close drawer and optionally return the selected device
                                 Navigator.pop(context);
-                                // 
                               },
                             );
                           },

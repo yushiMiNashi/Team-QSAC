@@ -59,11 +59,12 @@ class SessionCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Left Side: Text Details
+              // Left Side: Text Details (Expanded to take up available space)
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Total Beans Sorted (Protected with ellipsis)
                     Text(
                       '${session.currentGoodCount + session.currentLowCount} ${'beans_sorted_suffix'.tr()}',
                       style: const TextStyle(
@@ -71,13 +72,20 @@ class SessionCard extends StatelessWidget {
                         fontWeight: FontWeight.w400,
                         color: Colors.black87,
                       ),
+                      overflow:
+                          TextOverflow.ellipsis, // Crucial for long strings
+                      maxLines: 1, // Crucial for long strings
                     ),
                     const SizedBox(height: 4),
+
+                    // Good Count Row (Now using the revised, flexible _buildCountRow)
                     _buildCountRow(
                       count: session.currentGoodCount,
                       label: 'good_label'.tr(),
                       weight: session.currentGoodWeight,
                     ),
+
+                    // Low Count Row
                     _buildCountRow(
                       count: session.currentLowCount,
                       label: 'low_label'.tr(),
@@ -86,7 +94,10 @@ class SessionCard extends StatelessWidget {
                   ],
                 ),
               ),
-              // Right Side: Image Placeholders
+
+              const SizedBox(width: 5),
+
+              // Right Side: Image Placeholders (Fixed width, which is fine)
               Row(
                 children: [
                   _buildImagePlaceholder(
@@ -189,27 +200,42 @@ class SessionCard extends StatelessWidget {
   // 2. HELPER WIDGETS
   // ---------------------------------------------------------
 
+  // ---------------------------------------------------------
+// 2. HELPER WIDGETS (REVISED)
+// ---------------------------------------------------------
+
   Widget _buildCountRow({
     required int count,
     required String label,
     required double weight,
   }) {
     return Row(
+      // Use MainAxisAlignment.start to align the row elements
+      mainAxisAlignment: MainAxisAlignment.start,
       children: [
+        // 1. Count (Small, fixed width to keep numbers aligned)
         SizedBox(
-          width: 30,
+          width: 30, // Keep this small fixed width for number alignment
           child: Text(
             count.toString(),
             style: const TextStyle(fontSize: 15, color: Colors.black54),
           ),
         ),
-        SizedBox(
-          width: 75,
+        const SizedBox(width: 4), // Small gap
+
+        // 2. Label (Flexible space for the label)
+        Expanded(
+          // Allow the label to take up most of the remaining space
           child: Text(
             label,
             style: const TextStyle(fontSize: 15, color: Colors.black54),
+            overflow: TextOverflow.ellipsis, // Add ellipsis for safety
+            maxLines: 1,
           ),
         ),
+        const SizedBox(width: 4), // Small gap
+
+        // 3. Weight (Aligned to the end of the row)
         Text(
           '- ${weight.toStringAsFixed(1)} g',
           style: const TextStyle(fontSize: 15, color: Colors.black54),

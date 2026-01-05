@@ -306,10 +306,14 @@ class _LanguageLoadingDialog extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 3),
             ),
             const SizedBox(width: 20),
-            Text(
-              'updating_language'.tr(),
-              style: const TextStyle(fontSize: 16, color: Colors.black87),
-            ),
+            Expanded( 
+              child: Text(
+                'updating_language'.tr(),
+                style: const TextStyle(fontSize: 16, color: Colors.black87),
+                maxLines: 2, // Allow up to two lines
+                overflow: TextOverflow.ellipsis, // Truncate if it's still too long
+              ),
+           ),
           ],
         ),
       ),

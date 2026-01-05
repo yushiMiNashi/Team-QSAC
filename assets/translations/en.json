@@ -82,7 +82,7 @@
 
   "logs_title": "Logs",
   "delete_confirm_msg": "Are you sure you want to delete this data?",
-  "beans_sorted_suffix": "Beans Sorted",
+  "beans_sorted_suffix": "Total",
   "good_label": "Good",
   "low_label": "Low",
   "estimated_sales": "Estimated Price:",

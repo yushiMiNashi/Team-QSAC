@@ -41,7 +41,8 @@ class HomeSortingGraphWidget extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: Text(
-          "no_data".tr(), // Changed to translation
+          "no_data".tr(),
+          textAlign: TextAlign.center, // <--- Fix 1: Center text if it wraps
           style: const TextStyle(color: Colors.grey, fontSize: 14),
         ),
       );
@@ -85,7 +86,9 @@ class HomeSortingGraphWidget extends StatelessWidget {
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
-                  overflow: TextOverflow.ellipsis,
+                  // <--- Fix 2: Allow text to wrap to 2 lines instead of cutting off
+                  maxLines: 2,
+                  overflow: TextOverflow.visible,
                 ),
               ),
             ],
@@ -126,7 +129,8 @@ class HomeSortingGraphWidget extends StatelessWidget {
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 20,
+                      reservedSize:
+                          22, // <--- Fix 3: Increased space slightly for text
                       getTitlesWidget: (value, meta) {
                         final index = value.toInt();
                         if (index >= 0 && index < sessionsForGraph.length) {
@@ -135,8 +139,8 @@ class HomeSortingGraphWidget extends StatelessWidget {
                           return Padding(
                             padding: const EdgeInsets.only(top: 4.0),
                             child: Text(
-                              DateFormat('MM/dd')
-                                  .format(date), // Formatted to MM/dd
+                              DateFormat('MM/dd').format(date),
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: isLatest ? Colors.black : Colors.grey,
                                 fontWeight: isLatest
