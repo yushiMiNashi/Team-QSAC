@@ -359,7 +359,7 @@ class _HomePageState extends State<HomePage> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           image: const DecorationImage(
-            image: AssetImage('assets/background.png'),
+            image: AssetImage('assets/background2.png'),
             fit: BoxFit.cover,
           ),
         ),
@@ -632,15 +632,15 @@ class _HomePageState extends State<HomePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 50,
-              height: 50,
+              width: 60,
+              height: 60,
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 color: Colors.white,
               ),
               child: Icon(
                 icon,
-                size: 28,
+                size: 29,
                 color: iconColor,
               ),
             ),
@@ -678,18 +678,17 @@ class _HomePageState extends State<HomePage> {
         ),
         child: _isSalesLoading
             ? const Center(child: CircularProgressIndicator())
-            : _salesList.isEmpty
-                ? Center(child: Text("no_sales_data".tr()))
-                : SalesGraphWidget(
-                    salesList: _salesList
-                        .map((sale) => sale.map(
-                            (key, value) => MapEntry(key, value.toString())))
-                        .toList(),
-                    maxY: 5000,
-                  ),
+            : SalesGraphWidget(
+                salesList: _salesList
+                    .map((sale) => sale
+                        .map((key, value) => MapEntry(key, value.toString())))
+                    .toList(),
+                maxY: 5000,
+              ),
       ),
     );
   }
+
 
   // --- SECTION: Estimate Calculator & Sorting Graph ---
  Widget _buildEstimateAndStats() {
@@ -710,7 +709,7 @@ class _HomePageState extends State<HomePage> {
   // Calculator Widget
   Widget _buildEstimateCard() {
     return Container(
-      // height: 200, // <--- REMOVED: Allows card to grow with text
+      height: 200, 
       decoration: BoxDecoration(
           color: Colors.white, borderRadius: BorderRadius.circular(8)),
       child: Padding(

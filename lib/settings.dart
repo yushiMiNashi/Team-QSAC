@@ -10,6 +10,7 @@ import 'about.dart';
 import 'helpAndSupport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'restart_widget.dart';
 
 class SettingsPage extends StatefulWidget {
   final String initialMarketPrice;
@@ -712,35 +713,32 @@ class _SettingsPageState extends State<SettingsPage> {
                                               vertical: 12),
                                         ),
                                         onPressed: () async {
-                                          // 1. Clear SharedPreferences (Storage)
-                                          // This deletes the saved files for Market Price, Sales, and Logs (if saved in prefs)
+                                          // 1️⃣ Close the reset confirmation dialog
+                                          Navigator.of(context).pop();
+
+                                          // 2️⃣ Reset language to default English
+                                          await context
+                                              .setLocale(const Locale('en'));
+
+                                          // 3️⃣ Clear all SharedPreferences
                                           final prefs = await SharedPreferences
                                               .getInstance();
                                           await prefs.clear();
+                                          await prefs.setString(
+                                              'selectedLocale',
+                                              'en'); // default language
+                                          await prefs.remove('selectedCountry');
 
-                                          // 2. Clear Sales Data (Memory)
-                                          // This wipes the list currently displayed on the Sales Page
+                                          // 4️⃣ Clear in-memory data
                                           SalesStorage().salesList.clear();
-
-                                          // 3. Clear Sorting Logs (Memory)
-                                          // This wipes the list currently displayed on the Logs Page
-                                          // (Assuming you have a singleton 'instance' and a 'sessions' list)
                                           SortingService.instance.sessions
                                               .clear();
-                                          // If SortingService uses a database/file internally, call its clear method:
-                                          // await SortingService.instance.clearAllData();
 
-                                          // 4. Reset Local Settings Variables
-                                          setState(() {
-                                            _marketPrice = "0";
-                                            _notificationsEnabled = false;
-                                          });
-
-                                          // 5. Close Dialog
-                                          if (context.mounted) {
-                                            Navigator.of(context).pop();
-                                          }
+                                          // 5️⃣ Restart the app widget tree
+                                          // This will show your existing loading page at app start
+                                          RestartWidget.restartApp(context);
                                         },
+
                                         child: Text(
                                           'reset'.tr(),
                                           style: const TextStyle(

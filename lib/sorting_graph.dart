@@ -239,7 +239,7 @@ class SortingGraphWidget extends StatelessWidget {
                     left: BorderSide(color: Colors.grey[400]!),
                     top: BorderSide(color: Colors.grey[200]!),
                     right: const BorderSide(color: Colors.transparent),
-                    bottom: BorderSide(color: Colors.grey[300]!, width: 1.5),
+                    bottom: BorderSide(color: Colors.grey[400]!, width: 1.5),
                   ),
                 ),
 

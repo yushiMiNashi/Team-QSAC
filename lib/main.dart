@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'restart_widget.dart';
 
 // --- App Screens ---
 import 'home.dart';
@@ -64,29 +65,30 @@ Future<void> main() async {
   // 5. RUN APP
   // ---------------------------------------------------------
   runApp(
-    EasyLocalization(
-      supportedLocales: const [
-        Locale('en'),
-        Locale('tl'),
-        Locale('ja'), // Cebuano is mapped to 'ja' in this project structure
-      ],
-      path: 'assets/translations',
-      startLocale: startLocale,
-      fallbackLocale: const Locale('en'),
-      useFallbackTranslations: true,
-      useOnlyLangCode: false,
-      assetLoader: const RootBundleAssetLoader(),
-
-      // Pass pre-loaded data to the main widget
-      child: MyApp(
-        initialMarketPrice: initialMarketPrice,
-        notificationsEnabled: notificationsEnabled,
-        savedLangCode: savedLangCode,
-        savedCountryCode: savedCountryCode,
+    RestartWidget(
+      child: EasyLocalization(
+        supportedLocales: const [
+          Locale('en'),
+          Locale('tl'),
+          Locale('ja'),
+        ],
+        path: 'assets/translations',
         startLocale: startLocale,
+        fallbackLocale: const Locale('en'),
+        useFallbackTranslations: true,
+        useOnlyLangCode: false,
+        assetLoader: const RootBundleAssetLoader(),
+        child: MyApp(
+          initialMarketPrice: initialMarketPrice,
+          notificationsEnabled: notificationsEnabled,
+          savedLangCode: savedLangCode,
+          savedCountryCode: savedCountryCode,
+          startLocale: startLocale,
+        ),
       ),
     ),
   );
+
 }
 
 class MyApp extends StatelessWidget {
