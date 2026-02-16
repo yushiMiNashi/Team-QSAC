@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'sorting_service.dart'; // <--- Add this line
 
 class MarketPricePage extends StatefulWidget {
   final ValueChanged<String> onPriceChanged;
@@ -24,6 +25,7 @@ class _MarketPricePageState extends State<MarketPricePage> {
   final TextEditingController _controller = TextEditingController();
   String? _errorText;
   bool _showSuccess = false;
+  bool _isSaving = false; // NEW: Track database status
 
   // ---------------------------------------------------------
   // 2. LIFECYCLE METHODS
@@ -44,59 +46,58 @@ class _MarketPricePageState extends State<MarketPricePage> {
   // 3. LOGIC
   // ---------------------------------------------------------
 
-  // Save price to local storage
-  Future<void> _savePrice(String price) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('market_price', price);
-    widget.onPriceChanged(price);
-  }
-
-  // Show success animation
-  void _showSuccessMessage() {
-    setState(() {
-      _showSuccess = true;
-    });
-
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) {
-        setState(() {
-          _showSuccess = false;
-        });
-      }
-    });
-  }
-
-  // Validate and Save Logic
-  void _handleSave() {
+  Future<void> _handleSave() async {
     String value = _controller.text.trim();
 
-    // Empty Check
+    // 1. Validation
     if (value.isEmpty) {
-      setState(() {
-        _errorText = "please_enter_price".tr();
-      });
+      setState(() => _errorText = "please_enter_price".tr());
       return;
     }
 
-    // Number Check
     double? price = double.tryParse(value);
     if (price == null) {
-      setState(() {
-        _errorText = "error_invalid_number".tr(); // Reused existing key
-      });
+      setState(() => _errorText = "error_invalid_number".tr());
       return;
     }
 
-    // Success
+    // 2. Start Saving
     setState(() {
       _errorText = null;
+      _isSaving = true;
     });
 
-    _savePrice(value);
-    _showSuccessMessage();
+    try {
+      // SAVE TO SUPABASE (History)
+      // Note: This calls the function we added to SortingService earlier
+      await SortingService.instance.updateMarketPrice(price);
 
-    // Close keyboard
-    FocusScope.of(context).unfocus();
+      // SAVE TO LOCAL STORAGE (For quick UI loading)
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('market_price', value);
+
+      // Notify parent widget if needed
+      widget.onPriceChanged(value);
+
+      // Success UI
+      _showSuccessMessage();
+      FocusScope.of(context).unfocus();
+    } catch (e) {
+      setState(() {
+        _errorText = "Error connecting to database";
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  void _showSuccessMessage() {
+    setState(() => _showSuccess = true);
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _showSuccess = false);
+    });
   }
 
   // ---------------------------------------------------------
@@ -108,39 +109,20 @@ class _MarketPricePageState extends State<MarketPricePage> {
       backgroundColor: const Color(0xFFe9e7e8),
 
       // --- AppBar ---
+      // --- AppBar ---
       appBar: AppBar(
         backgroundColor: const Color(0xFF3f2e26),
-        automaticallyImplyLeading: false,
-        flexibleSpace: Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: const Padding(
-                      padding: EdgeInsets.only(left: 20, bottom: 3),
-                      child: Icon(
-                        Icons.arrow_back_ios,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Text(
-                      'market_price_title'.tr(),
-                      style: const TextStyle(color: Colors.white, fontSize: 18),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+        elevation: 0,
+        // Using leading for the back button is cleaner than a Stack
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 22),
+          onPressed: () => Navigator.pop(context),
         ),
+        title: Text(
+          'market_price_title'.tr(),
+          style: const TextStyle(color: Colors.white, fontSize: 18),
+        ),
+        centerTitle: true,
       ),
 
       // --- Body ---
@@ -217,23 +199,34 @@ class _MarketPricePageState extends State<MarketPricePage> {
             const SizedBox(height: 10),
 
             // Save Button
+            // Save Button
             GestureDetector(
-              onTap: _handleSave,
+              onTap: _isSaving ? null : _handleSave, // Disable tap while saving
               child: Container(
                 width: double.infinity,
                 alignment: Alignment.center,
-                height: 40,
+                height: 45,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFC9B7AB),
+                  // Use _isSaving here to change the color
+                  color: _isSaving ? Colors.grey : const Color(0xFFC9B7AB),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  "save".tr(),
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500),
-                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Text(
+                        "save".tr(),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500),
+                      ),
               ),
             ),
 

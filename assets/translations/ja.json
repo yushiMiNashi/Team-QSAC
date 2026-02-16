@@ -137,6 +137,9 @@
   "btn_send": "Ipadala ang Mensahe",
   "msg_sent_success": "Malampusong napadala ang mensahe!",
   "msg_failed": "Wala napadala",
-  "msg_error": "Error"
+  "msg_error": "Error",
+
+  "device_connected": "Konektado na ang device",
+  "device_not_found": "Wala nakita ang device"
 }
 

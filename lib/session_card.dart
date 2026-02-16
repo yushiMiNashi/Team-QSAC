@@ -3,10 +3,13 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:intl/intl.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'sorting_service.dart';
+import 'session_detail_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SessionCard extends StatelessWidget {
   final SortingSession session;
   final VoidCallback? onDelete; // If null, slide-to-delete is disabled
+  
 
   const SessionCard({
     super.key,
@@ -22,11 +25,12 @@ class SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // --- Data Preparation ---
     final formattedTimestamp =
-        DateFormat('MM/dd/yyyy • h:mm a').format(session.timestamp);
+        DateFormat('MM/dd/yyyy • h:mm a').format(session.timestamp.toLocal());
 
-    final double marketPrice = session.marketPriceAtTimeOfSorting;
-    final double goodWeightKg = session.targetGoodWeight / 1000.0;
-    final double estimatedSales = goodWeightKg * marketPrice;
+
+    // 1. Calculate actual weight in kg
+    final double estimatedSales = session.estimatedTotalValue;
+
     final String formattedSales = NumberFormat.currency(
       locale: 'en_PH',
       symbol: '₱',
@@ -34,116 +38,127 @@ class SessionCard extends StatelessWidget {
     ).format(estimatedSales);
 
     // --- Inner Card Layout ---
-    Widget innerCard = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Timestamp Header
-          Text(
-            formattedTimestamp,
-            style: const TextStyle(
-              color: Colors.grey,
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
+    Widget innerCard = GestureDetector(
+      onTap: () {
+        // This will open your new gallery page
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => SessionDetailPage(session: session),
+          ),
+        );
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Timestamp Header
+            Text(
+              formattedTimestamp,
+              style: const TextStyle(
+                color: Colors.grey,
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
 
-          // Main Stats Row
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Left Side: Text Details (Expanded to take up available space)
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Total Beans Sorted (Protected with ellipsis)
-                    Text(
-                      '${session.currentGoodCount + session.currentLowCount} ${'beans_sorted_suffix'.tr()}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        color: Colors.black87,
-                      ),
-                      overflow:
-                          TextOverflow.ellipsis, // Crucial for long strings
-                      maxLines: 1, // Crucial for long strings
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Good Count Row (Now using the revised, flexible _buildCountRow)
-                    _buildCountRow(
-                      count: session.currentGoodCount,
-                      label: 'good_label'.tr(),
-                      weight: session.currentGoodWeight,
-                    ),
-
-                    // Low Count Row
-                    _buildCountRow(
-                      count: session.currentLowCount,
-                      label: 'low_label'.tr(),
-                      weight: session.currentLowWeight,
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(width: 5),
-
-              // Right Side: Image Placeholders (Fixed width, which is fine)
-              Row(
-                children: [
-                  _buildImagePlaceholder(
-                    count: session.currentGoodCount,
-                    isGood: true,
-                  ),
-                  const SizedBox(width: 8),
-                  _buildImagePlaceholder(
-                    count: session.currentLowCount,
-                    isGood: false,
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          // Footer: Estimated Sales (Only if finished)
-          if (!session.isInProcess)
-            Column(
+            // Main Stats Row
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Divider(
-                    height: 20, thickness: 1, color: Color(0xFFe9e7e8)),
+                // Left Side: Text Details (Expanded to take up available space)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Total Beans Sorted (Protected with ellipsis)
+                      Text(
+                        '${session.currentGoodCount + session.currentLowCount} ${'beans_sorted_suffix'.tr()}',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          color: Colors.black87,
+                        ),
+                        overflow:
+                            TextOverflow.ellipsis, // Crucial for long strings
+                        maxLines: 1, // Crucial for long strings
+                      ),
+                      const SizedBox(height: 4),
+
+                      // Good Count Row (Now using the revised, flexible _buildCountRow)
+                      _buildCountRow(
+                        count: session.currentGoodCount,
+                        label: 'good_label'.tr(),
+                        weight: session.currentGoodWeight,
+                      ),
+
+                      // Low Count Row
+                      _buildCountRow(
+                        count: session.currentLowCount,
+                        label: 'low_label'.tr(),
+                        weight: session.currentLowWeight,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 5),
+
+                // Right Side: Image Placeholders (Fixed width, which is fine)
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'estimated_sales'.tr(),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: Colors.black54,
-                        fontWeight: FontWeight.w400,
-                      ),
+                    _buildImagePlaceholder(
+                      count: session.currentGoodCount,
+                      isGood: true,
                     ),
-                    Text(
-                      formattedSales,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        color: Color.fromARGB(255, 79, 79, 79),
-                        fontWeight: FontWeight.w500,
-                      ),
+                    const SizedBox(width: 8),
+                    _buildImagePlaceholder(
+                      count: session.currentLowCount,
+                      isGood: false,
                     ),
                   ],
                 ),
               ],
             ),
-        ],
+
+            // Footer: Estimated Sales (Only if finished)
+            if (!session.isInProcess)
+              Column(
+                children: [
+                  const Divider(
+                      height: 20, thickness: 1, color: Color(0xFFe9e7e8)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'estimated_sales'.tr(),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          color: Colors.black54,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      Text(
+                        formattedSales,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Color.fromARGB(255, 79, 79, 79),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
 
@@ -245,37 +260,77 @@ class SessionCard extends StatelessWidget {
   }
 
   Widget _buildImagePlaceholder({required int count, required bool isGood}) {
-    final Color boxColor =
-        isGood ? const Color(0xFFC7A185) : const Color(0xFF5A3E30);
+    final String type = isGood ? 'good' : 'bad';
 
-    String displayCount = count.toString();
-    if (count > 99) {
-      displayCount = '99+';
-    }
+    String finalFileName =
+        (session.filename != null && session.filename!.isNotEmpty)
+            ? "${session.filename}_$type.jpg"
+            : "${session.id}_$type.jpg";
+
+    // --- CACHE BUSTING MAGIC ---
+    // We add ?v= plus the current count. This makes the URL unique
+    // every time a new bean is detected, forcing the UI to refresh.
+    final String imageUrl = Supabase.instance.client.storage
+            .from('images')
+            .getPublicUrl(finalFileName) +
+        "?v=$count";
 
     return Container(
       width: 70,
       height: 70,
       decoration: BoxDecoration(
-        color: boxColor,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.grey.shade300),
+        color: isGood ? const Color(0xFFC7A185) : const Color(0xFF5A3E30),
       ),
-      child: Center(
-        child: Text(
-          displayCount,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: Colors.white,
-            shadows: [
-              Shadow(
-                blurRadius: 2.0,
-                color: Colors.black.withOpacity(0.5),
-                offset: const Offset(1, 1),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Stack(
+          children: [
+            // Using a unique Key here also helps Flutter distinguish the updates
+            Image.network(
+              imageUrl,
+              key: ValueKey(imageUrl), // Force widget rebuild when URL changes
+              fit: BoxFit.cover,
+              width: 70,
+              height: 70,
+              loadingBuilder: (context, child, loadingProgress) {
+                if (loadingProgress == null) return child;
+                return const Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(Color(0xFF3f2e26)),
+                    ),
+                  ),
+                );
+              },
+              errorBuilder: (context, error, stackTrace) {
+                // If no bean has been found for this side yet, show nothing
+                return Container();
+              },
+            ),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black26,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  count > 99 ? '99+' : count.toString(),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

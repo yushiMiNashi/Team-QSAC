@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
+// import 'package:supabase_flutter/supabase_flutter.dart';
 
 // --- App Screens & Widgets ---
 import 'home.dart';
@@ -25,12 +26,15 @@ class _LogsPageState extends State<LogsPage> {
   // ---------------------------------------------------------
   int _selectedIndex = 1; // Current Tab Index (Logs)
 
+  // The "Live Wire" to your database
   final SortingService _sortingService = SortingService.instance;
 
   // Filtering State
   String? _selectedMonth;
   String? _selectedYear;
   List<SortingSession> _filteredSessions = [];
+
+  bool _isInitialLoad = true;
 
   // ---------------------------------------------------------
   // 2. LIFECYCLE METHODS
@@ -39,21 +43,38 @@ class _LogsPageState extends State<LogsPage> {
   @override
   void initState() {
     super.initState();
-    // Initialize list with all sessions
-    _filteredSessions = List.from(_sortingService.sessions);
-    // Listen for updates from the service
+
+    // 1. Initialize service
+    _sortingService.init();
+
+    // 2. Check if we actually need to show the loading spinner.
+    // If the service already has data, we don't need to show "Initial Load".
+    if (_sortingService.sessions.isNotEmpty) {
+      _isInitialLoad = false;
+    }
+
     _sortingService.addListener(_onDataChanged);
+    _applyFilter();
+  }
+
+  void _onDataChanged() {
+    if (mounted) {
+      setState(() {
+        // Data has arrived or updated, so we definitely aren't in initial load anymore
+        _isInitialLoad = false;
+
+        if (_selectedYear != null && !_availableYears.contains(_selectedYear)) {
+          _selectedYear = null;
+        }
+      });
+      _applyFilter();
+    }
   }
 
   @override
   void dispose() {
     _sortingService.removeListener(_onDataChanged);
     super.dispose();
-  }
-
-  void _onDataChanged() {
-    // Re-apply filters whenever data changes
-    _applyFilter();
   }
 
   // ---------------------------------------------------------
@@ -68,6 +89,8 @@ class _LogsPageState extends State<LogsPage> {
   List<String> get _monthNames => List.generate(12, (i) => getMonthName(i + 1));
 
   List<String> get _availableYears {
+    if (_sortingService.sessions.isEmpty)
+      return [DateTime.now().year.toString()];
     final years = _sortingService.sessions
         .map((s) => s.timestamp.year.toString())
         .toSet()
@@ -94,22 +117,20 @@ class _LogsPageState extends State<LogsPage> {
   /// Filters the main list based on selected dropdowns
   void _applyFilter() {
     setState(() {
+      // We reach into the service to get the FRESH sessions list
       _filteredSessions = _sortingService.sessions.where((session) {
         final date = session.timestamp;
-
-        // Month Check
         final monthName = getMonthName(date.month);
+
         final monthMatch =
             _selectedMonth == null || _selectedMonth == monthName;
-
-        // Year Check
-        final yearStr = date.year.toString();
-        final yearMatch = _selectedYear == null || _selectedYear == yearStr;
+        final yearMatch =
+            _selectedYear == null || _selectedYear == date.year.toString();
 
         return monthMatch && yearMatch;
       }).toList();
 
-      // Always sort by newest first
+      // Keep the newest ones at the top
       _filteredSessions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     });
   }
@@ -119,8 +140,8 @@ class _LogsPageState extends State<LogsPage> {
     setState(() {
       _selectedMonth = null;
       _selectedYear = null;
-      _filteredSessions = List.from(_sortingService.sessions);
-      _filteredSessions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      // This will pull the fresh list from the service and sort it
+      _applyFilter();
     });
   }
 
@@ -128,19 +149,10 @@ class _LogsPageState extends State<LogsPage> {
   // 4. ACTIONS (START SORT / DELETE)
   // ---------------------------------------------------------
 
-  void _startNewSort() {
-    final String startedTitle = 'notif_started_title'.tr(context: context);
-    final String startedBody = 'notif_started_body'.tr(context: context);
-    final String completeTitle = 'notif_complete_title'.tr(context: context);
-    final String completeBody = 'notif_complete_body'.tr(context: context);
-
-    _sortingService.startSortingSimulation(
-      notifStartedTitle: startedTitle,
-      notifStartedBody: startedBody,
-      notifCompleteTitle: completeTitle,
-      notifCompleteBody: completeBody,
-    );
-  }
+  // void _startNewSort() {
+  //   // Now calling the new Supabase-connected method
+  //   _sortingService.startNewSortingSession();
+  // }
 
   void _showDeleteDialog(SortingSession session) {
     showDialog(
@@ -184,7 +196,13 @@ class _LogsPageState extends State<LogsPage> {
               ),
               child: Text("delete".tr()),
               onPressed: () {
-                _sortingService.deleteSession(session.id);
+                // Pass the ID as a string if batchLabel is 'Unknown' or null
+                final labelToDelete = (session.batchLabel == 'Unknown' ||
+                        session.batchLabel.isEmpty)
+                    ? session.id.toString()
+                    : session.batchLabel;
+
+                _sortingService.deleteSession(session.id, labelToDelete);
                 Navigator.of(context).pop();
               },
             ),
@@ -256,6 +274,16 @@ class _LogsPageState extends State<LogsPage> {
   Widget build(BuildContext context) {
     final groupedSessions = _groupSessionsByMonth(_filteredSessions);
 
+    if (_isInitialLoad) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFe9e7e8), // Matches your app theme
+        appBar: AppBar(backgroundColor: const Color(0xFF3f2e26), elevation: 0),
+        body: const Center(
+          child: CircularProgressIndicator(color: Color(0xFF3f2e26)),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFFe9e7e8),
 
@@ -284,20 +312,20 @@ class _LogsPageState extends State<LogsPage> {
         child: Column(
           children: [
             // 1. Start Sorting Button
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF3f2e26),
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              onPressed: _startNewSort,
-              child: const Icon(Icons.play_arrow, size: 30),
-            ),
+            // ElevatedButton(
+            //   style: ElevatedButton.styleFrom(
+            //     backgroundColor: const Color(0xFF3f2e26),
+            //     foregroundColor: Colors.white,
+            //     minimumSize: const Size(double.infinity, 50),
+            //     shape: RoundedRectangleBorder(
+            //       borderRadius: BorderRadius.circular(8),
+            //     ),
+            //   ),
+            //   onPressed: _startNewSort,
+            //   child: const Icon(Icons.play_arrow, size: 30),
+            // ),
 
-            const SizedBox(height: 20),
+            // const SizedBox(height: 5),
 
             // 2. Graph Widget
             SortingGraphWidget(sessions: _filteredSessions),
@@ -423,6 +451,8 @@ class _LogsPageState extends State<LogsPage> {
                       ),
                       // Session Cards
                       ...sessionsInMonth.map((session) => SessionCard(
+                        key: ValueKey(
+                                "${session.id}_${session.currentGoodCount}_${session.currentLowCount}"),
                             session: session,
                             onDelete: () => _showDeleteDialog(session),
                           )),

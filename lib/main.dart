@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'restart_widget.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'; //supabase
 
 // --- App Screens ---
 import 'home.dart';
@@ -17,6 +18,18 @@ Future<void> main() async {
   // ---------------------------------------------------------
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
+
+  // ---------------------------------------------------------
+  // 2. SUPABASE INITIALIZATION (ADD THIS)
+  // ---------------------------------------------------------
+  await Supabase.initialize(
+    url: 'https://mawxgfsrbkpqzuzxbrku.supabase.co',
+    anonKey: 'sb_publishable_s3g2Fmt1RppcOc8ePmueMw_360O1yo0',
+    // Optional: Enable realtime by default
+    realtimeClientOptions: const RealtimeClientOptions(
+      eventsPerSecond: 10,
+    ),
+  );
 
   // ---------------------------------------------------------
   // 2. SERVICE INITIALIZATION

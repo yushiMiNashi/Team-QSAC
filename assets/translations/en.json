@@ -134,7 +134,11 @@
   "btn_send": "Send Message",
   "msg_sent_success": "Message sent successfully!",
   "msg_failed": "Failed to send",
-  "msg_error": "Error"
+  "msg_error": "Error",
+
+  "device_connected": "Device connected",
+  "device_not_found": "Device not found"
+
 }
 
 
