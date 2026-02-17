@@ -79,6 +79,8 @@ class SessionCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Total Beans Sorted (Protected with ellipsis)
+
+                      
                       Text(
                         '${session.currentGoodCount + session.currentLowCount} ${'beans_sorted_suffix'.tr()}',
                         style: const TextStyle(

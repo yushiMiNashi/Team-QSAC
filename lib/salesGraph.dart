@@ -209,11 +209,14 @@ class SalesGraphWidget extends StatelessWidget {
                           final isLatest =
                               value.toInt() == latestSales.length - 1;
                           return Text(
-                            DateFormat('MMdd')
+                            DateFormat('MM/dd')
                                 .format(DateTime.parse(sale['date']!)),
                             style: TextStyle(
                               color: isLatest ? Colors.black : Colors.grey,
-                              fontSize: 10,
+                              fontWeight: isLatest
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 9,
                             ),
                           );
                         }

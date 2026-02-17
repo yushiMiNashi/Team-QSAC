@@ -182,7 +182,7 @@ class SortingGraphWidget extends StatelessWidget {
                           return Padding(
                             padding: const EdgeInsets.only(top: 8.0),
                             child: Text(
-                              DateFormat('MMdd').format(date),
+                              DateFormat('MM/dd').format(date),
                               style: TextStyle(
                                 color: isLatest ? Colors.black : Colors.grey,
                                 fontWeight: isLatest

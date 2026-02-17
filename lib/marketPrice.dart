@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'sorting_service.dart'; // <--- Add this line
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MarketPricePage extends StatefulWidget {
   final ValueChanged<String> onPriceChanged;
@@ -46,6 +47,10 @@ class _MarketPricePageState extends State<MarketPricePage> {
   // 3. LOGIC
   // ---------------------------------------------------------
 
+  // ---------------------------------------------------------
+  // 3. LOGIC (Merged & Improved)
+  // ---------------------------------------------------------
+
   Future<void> _handleSave() async {
     String value = _controller.text.trim();
 
@@ -61,31 +66,53 @@ class _MarketPricePageState extends State<MarketPricePage> {
       return;
     }
 
-    // 2. Start Saving
+    // 2. Start UI Loading State
     setState(() {
       _errorText = null;
       _isSaving = true;
     });
 
     try {
-      // SAVE TO SUPABASE (History)
-      // Note: This calls the function we added to SortingService earlier
-      await SortingService.instance.updateMarketPrice(price);
-
-      // SAVE TO LOCAL STORAGE (For quick UI loading)
+      // 3. STEP A: SAVE LOCALLY (Immediate - works even if offline)
+      // This is our safety net so the AddSalesDialog always has a value.
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('market_price', value);
 
-      // Notify parent widget if needed
-      widget.onPriceChanged(value);
+      // 4. STEP B: SAVE TO CLOUD (Supabase)
+      // We try to update the master record and the history simultaneously.
+      final supabase = Supabase.instance.client;
 
-      // Success UI
+      await Future.wait([
+        // Update the master settings row (ID: 1)
+        supabase
+            .from('admin_settings')
+            .update({'market_price': price}).eq('id', 1),
+        // Update the history/logging via your service
+        SortingService.instance.updateMarketPrice(price),
+      ]);
+
+      // 5. Success Notifications
+      widget.onPriceChanged(value);
       _showSuccessMessage();
       FocusScope.of(context).unfocus();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Price synced to cloud!")),
+      );
     } catch (e) {
-      setState(() {
-        _errorText = "Error connecting to database";
-      });
+      // 6. Offline / Error Fallback
+      // If the cloud fails, the local price is ALREADY saved in Step 3.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content:
+              Text("saved_locally_offline".tr()), // "Saved locally (Offline)"
+          backgroundColor: Colors.orange,
+        ),
+      );
+
+      // We still update the UI parent because the local value changed
+      widget.onPriceChanged(value);
+      _showSuccessMessage();
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

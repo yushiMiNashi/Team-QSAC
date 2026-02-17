@@ -195,15 +195,20 @@ class _LogsPageState extends State<LogsPage> {
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               ),
               child: Text("delete".tr()),
-              onPressed: () {
-                // Pass the ID as a string if batchLabel is 'Unknown' or null
-                final labelToDelete = (session.batchLabel == 'Unknown' ||
-                        session.batchLabel.isEmpty)
-                    ? session.id.toString()
-                    : session.batchLabel;
-
-                _sortingService.deleteSession(session.id, labelToDelete);
+              onPressed: () async {
+                // 1. Close the dialog immediately
                 Navigator.of(context).pop();
+
+                // 2. AWAIT the actual deletion
+                // We only pass session.id now because Cascade Delete handles the images!
+                await _sortingService.deleteSession(session.id);
+
+                // Optional: Show a small snackbar to confirm it worked
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Batch deleted successfully")),
+                  );
+                }
               },
             ),
           ],

@@ -154,36 +154,20 @@ class SortingService with ChangeNotifier {
   // --- THE FIXED DELETE METHOD ---
   // Changed to allow labelId to be optional so your logs.dart doesn't crash
   // --- THE FIXED DELETE METHOD ---
-  Future<void> deleteSession(int internalId, [String? labelId]) async {
+  Future<void> deleteSession(int internalId) async {
     try {
-      // 1. Remove it from the local list IMMEDIATELY for instant UI feedback
-      sessions.removeWhere((s) => s.id == internalId);
-      notifyListeners();
-
-      // 2. Delete the main record from Supabase
+      // Because we set up CASCADE in Supabase,
+      // deleting the parent automatically wipes the linked images.
       await supabase.from('batch_weights').delete().eq('id', internalId);
 
-      // 3. Clear the live summary if we have the label
-      if (labelId != null) {
-        await supabase
-            .from('live_batch_summary')
-            .delete()
-            .eq('batch_id', labelId);
-      }
+      print("Main log $internalId and all linked images deleted via Cascade.");
 
-      // 4. Cleanup any images associated with this batch (Optional but recommended)
-      final String imagePrefix =
-          labelId ?? internalId.toString(); // Use the label if available
-      final List<String> filesToDelete = [
-        "${imagePrefix}_good.jpg",
-        "${imagePrefix}_bad.jpg"
-      ];
-      await supabase.storage.from('images').remove(filesToDelete);
-
-      print("Session $internalId deleted successfully.");
+      // Update the UI locally
+      sessions.removeWhere((s) => s.id == internalId);
+      notifyListeners();
     } catch (e) {
-      print("Error during deletion: $e");
-      // If it fails, you might want to call init() to refresh the list from DB
+      print("Delete failed! Error: $e");
+      // If it fails, refresh the list to stay synced
       init();
     }
   }
