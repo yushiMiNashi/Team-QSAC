@@ -59,9 +59,9 @@ Map<String, List<Map<String, String>>> _groupSalesByMonthYear(
 ) {
   // Sort by date descending (Newest first)
   salesList.sort((a, b) {
-    final dateTimeA = DateTime.parse("${a['date']} ${a['time']}");
-    final dateTimeB = DateTime.parse("${b['date']} ${b['time']}");
-    return dateTimeB.compareTo(dateTimeA);
+    final dateA = DateTime.tryParse(a['date'] ?? "") ?? DateTime(1900);
+    final dateB = DateTime.tryParse(b['date'] ?? "") ?? DateTime(1900);
+    return dateB.compareTo(dateA);
   });
 
   final Map<String, List<Map<String, String>>> grouped = {};
@@ -230,14 +230,13 @@ class _SalesPageState extends State<SalesPage> {
   void _applyFilter() {
     setState(() {
       _filteredSales = _salesList.where((sale) {
-        final date = DateTime.parse(sale['date']!.trim());
+        // Use tryParse to prevent the "FormatException" crash
+        final date = DateTime.tryParse(sale['date'] ?? "");
+        if (date == null) return false; // Ignore corrupted data
 
-        // Month Filter
         final monthName = tr('months.${date.month}');
         final monthMatch =
             _selectedMonth == null || _selectedMonth == monthName;
-
-        // Year Filter
         final yearMatch = _selectedYear == null ||
             _selectedYear!.trim() == date.year.toString();
 

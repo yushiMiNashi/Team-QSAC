@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 // import 'package:supabase_flutter/supabase_flutter.dart';
+import 'Notification_service.dart';
 
 // --- App Screens & Widgets ---
 import 'home.dart';
@@ -43,6 +44,8 @@ class _LogsPageState extends State<LogsPage> {
   @override
   void initState() {
     super.initState();
+
+    _loadCachedDataAndInit();
 
     // 1. Initialize service
     _sortingService.init();
@@ -279,6 +282,16 @@ class _LogsPageState extends State<LogsPage> {
   Widget build(BuildContext context) {
     final groupedSessions = _groupSessionsByMonth(_filteredSessions);
 
+    if (_isInitialLoad && _filteredSessions.isEmpty) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFe9e7e8),
+        appBar: AppBar(backgroundColor: const Color(0xFF3f2e26), elevation: 0),
+        body: const Center(
+          child: CircularProgressIndicator(color: Color(0xFF3f2e26)),
+        ),
+      );
+    }
+
     if (_isInitialLoad) {
       return Scaffold(
         backgroundColor: const Color(0xFFe9e7e8), // Matches your app theme
@@ -291,6 +304,8 @@ class _LogsPageState extends State<LogsPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFe9e7e8),
+
+      
 
       // --- AppBar ---
       appBar: AppBar(
@@ -312,6 +327,7 @@ class _LogsPageState extends State<LogsPage> {
 
       // --- Body ---
       body: SingleChildScrollView(
+        
         physics: const ClampingScrollPhysics(),
         padding: const EdgeInsets.all(15),
         child: Column(
@@ -504,5 +520,32 @@ class _LogsPageState extends State<LogsPage> {
       ),
       child: child,
     );
+  }
+
+  Future<void> _loadCachedDataAndInit() async {
+    // 1. Initialize service
+    await _sortingService.init();
+
+    // 2. Try to load from Local Cache first (Instant)
+    // This ensures the user sees something even if offline
+    if (_sortingService.sessions.isNotEmpty) {
+      setState(() {
+        _isInitialLoad = false;
+        _applyFilter();
+      });
+    }
+
+    // 3. Listen for live updates from Supabase
+    _sortingService.addListener(_onDataChanged);
+
+    // 4. Fallback: If after 3 seconds it's still loading and sessions are empty,
+    // stop the spinner so the user isn't stuck forever.
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted && _isInitialLoad) {
+        setState(() {
+          _isInitialLoad = false;
+        });
+      }
+    });
   }
 }

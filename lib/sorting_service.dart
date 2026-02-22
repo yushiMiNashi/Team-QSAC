@@ -2,14 +2,35 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// import 'notification_service.dart';
-// import 'package:easy_localization/easy_localization.dart';
+import 'notification_service.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'dart:convert';
 
 // ======================================================
 // 1. DATA MODEL CLASS (Unchanged Structure)
 // ======================================================
 
 class SortingSession {
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'batch_id': batchLabel,
+      'status': status,
+      'filename': filename,
+      'created_at': timestamp.toIso8601String(),
+      'good_count': currentGoodCount,
+      'bad_count': currentLowCount,
+      'weight_good_total': currentGoodWeight,
+      'weight_bad_total': currentLowWeight,
+      'price_at_session': marketPriceAtTimeOfSorting,
+    };
+  }
+
+  factory SortingSession.fromJson(Map<String, dynamic> json) {
+    return SortingSession.fromSupabase(json);
+  }
+
   final int id; // The Database Primary Key (int8)
   final String batchLabel; // The 'batch_id' column (text)
   final String status;
@@ -20,6 +41,7 @@ class SortingSession {
   final double targetGoodWeight;
   final double targetLowWeight;
   final double marketPriceAtTimeOfSorting;
+  final String _cacheKey = 'cached_sorting_sessions';
   // Convert grams to kg by dividing by 1000
   double get estimatedTotalValue =>
       (currentGoodWeight / 1000.0) * marketPriceAtTimeOfSorting;
@@ -50,30 +72,32 @@ class SortingSession {
   });
 
   factory SortingSession.fromSupabase(Map<String, dynamic> json) {
+    // Helper to parse weights safely
+    double parseWeight(dynamic value) =>
+        double.tryParse(value?.toString() ?? '0.0') ?? 0.0;
+
     return SortingSession(
-      id: json['id'] as int, // This is the 'int8' column from your image
-      // Change this line in sorting_service.dart
+      id: json['id'] as int,
       batchLabel: json['batch_id'] ?? "Batch #${json['id']}",
       status: json['status'] ?? 'completed',
       filename: json['filename'],
       timestamp: DateTime.parse(json['created_at']),
+
+      // --- Counts ---
       targetGoodCount: json['good_count'] ?? 0,
       targetLowCount: json['bad_count'] ?? 0,
-      targetGoodWeight:
-          double.tryParse(json['weight_good_total']?.toString() ?? '0.0') ??
-              0.0,
-      targetLowWeight:
-          double.tryParse(json['weight_bad_total']?.toString() ?? '0.0') ?? 0.0,
-
-      // Read the locked price from the database row
-      marketPriceAtTimeOfSorting: (json['price_at_session'] ?? 0.0).toDouble(),
-
-      isInProcess: json['status'] == 'sorting',
       currentGoodCount: json['good_count'] ?? 0,
       currentLowCount: json['bad_count'] ?? 0,
-      currentGoodWeight: (json['weight_good_total'] ?? 0.0).toDouble(),
-      currentLowWeight:
-          double.tryParse(json['weight_bad_total']?.toString() ?? '0.0') ?? 0.0,
+
+      // --- Weights (Required Arguments Fixed) ---
+      targetGoodWeight: parseWeight(json['weight_good_total']),
+      targetLowWeight: parseWeight(json['weight_bad_total']),
+      currentGoodWeight: parseWeight(json['weight_good_total']),
+      currentLowWeight: parseWeight(json['weight_bad_total']),
+
+      // --- Metadata ---
+      marketPriceAtTimeOfSorting: (json['price_at_session'] ?? 0.0).toDouble(),
+      isInProcess: json['status'] == 'sorting',
     );
   }
 }
@@ -86,13 +110,39 @@ class SortingService with ChangeNotifier {
   SortingService._();
   static final SortingService instance = SortingService._();
   final supabase = Supabase.instance.client;
+  String? _lastStatus;
+
+  static const String _cacheKey = 'cached_sorting_sessions';
 
   final List<SortingSession> sessions = [];
   StreamSubscription? _subscription;
   StreamSubscription? _summarySubscription;
 
+  Future<void> _saveToCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String encodedData = jsonEncode(
+      sessions.map((s) => s.toJson()).toList(),
+    );
+    await prefs.setString(_cacheKey, encodedData);
+  }
+
+  Future<void> _loadFromCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? cachedData = prefs.getString(_cacheKey);
+
+    if (cachedData != null) {
+      final List<dynamic> decodedData = jsonDecode(cachedData);
+      sessions.clear();
+      sessions.addAll(
+        decodedData.map((item) => SortingSession.fromJson(item)).toList(),
+      );
+      notifyListeners(); // Tell the UI to show the cached data immediately
+    }
+  }
+
   // --- Initialization ---
   Future<void> init() async {
+    await _loadFromCache();
     final prefs = await SharedPreferences.getInstance();
     final String? deviceId = prefs.getString('connected_device_id');
 
@@ -156,19 +206,23 @@ class SortingService with ChangeNotifier {
   // --- THE FIXED DELETE METHOD ---
   Future<void> deleteSession(int internalId) async {
     try {
-      // Because we set up CASCADE in Supabase,
-      // deleting the parent automatically wipes the linked images.
+      // 1. Delete from the Cloud (Supabase)
       await supabase.from('batch_weights').delete().eq('id', internalId);
 
       print("Main log $internalId and all linked images deleted via Cascade.");
 
-      // Update the UI locally
+      // 2. Remove from the local memory list
       sessions.removeWhere((s) => s.id == internalId);
+
+      // 3. IMPORTANT: Update the local storage cache immediately
+      // This prevents the data from "reappearing" when you reload the page.
+      await _saveToCache();
+
+      // 4. Update the UI
       notifyListeners();
     } catch (e) {
       print("Delete failed! Error: $e");
-      // If it fails, refresh the list to stay synced
-      init();
+      init(); // If error, reload to stay in sync
     }
   }
 
@@ -212,31 +266,49 @@ class SortingService with ChangeNotifier {
         .listen((List<Map<String, dynamic>> data) {
           if (data.isEmpty) return;
 
+          final newestBatch = data.first;
+          final String currentStatus = newestBatch['status'];
+
+          // Compare with the previous status to avoid duplicate notifications
+          if (_lastStatus != null && currentStatus != _lastStatus) {
+            if (currentStatus == 'sorting') {
+              _sendLocalNotification(
+                  "notif_started_title".tr(), // "Sorting Started! 📣"
+                  "notif_started_body".tr(), // "Beans are now sorting..."
+                  false);
+            } else if (currentStatus == 'completed') {
+              _sendLocalNotification(
+                  "notif_complete_title".tr(), // "Sorting Complete! 🎉"
+                  "notif_complete_body".tr(), // "Bean sorting is finished..."
+                  true);
+            }
+          }
+          _lastStatus = currentStatus;
+
           for (var row in data) {
             final int remoteId = row['id'] as int;
-
-            // 1. Check if we already have this session in our local list
             final index = sessions.indexWhere((s) => s.id == remoteId);
 
             if (index != -1) {
-              // 2. UPDATE: If it exists, update its data without removing it
-              // This prevents "flickering" or scroll jumps
               final updatedSession = SortingSession.fromSupabase(row);
 
-              // Preserve the counts being tracked by the other stream
-              updatedSession.currentGoodCount =
-                  sessions[index].currentGoodCount;
-              updatedSession.currentLowCount = sessions[index].currentLowCount;
-
+              // If it's NOT actively sorting, use the counts from the DB
+              if (row['status'] != 'sorting') {
+                updatedSession.currentGoodCount = row['good_count'] ?? 0;
+                updatedSession.currentLowCount = row['bad_count'] ?? 0;
+              } else {
+                // While sorting, keep using the live stream values from cacao_images
+                updatedSession.currentGoodCount =
+                    sessions[index].currentGoodCount;
+                updatedSession.currentLowCount =
+                    sessions[index].currentLowCount;
+              }
               sessions[index] = updatedSession;
             } else {
-              // 3. ADD: If it's a brand new session (like a new batch started), add it
               sessions.add(SortingSession.fromSupabase(row));
-
-              // Sort them again by date to keep the order correct
-              sessions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
             }
           }
+          notifyListeners(); // This is what updates your UI card immediately
 
           // 4. Handles 'sorting' status logic for the active counter
           final newestRow = data.first;
@@ -247,8 +319,25 @@ class SortingService with ChangeNotifier {
             _summarySubscription = null;
           }
 
-          notifyListeners();
+          // notifyListeners();
+          _saveToCache();
         });
+  }
+
+  void _sendLocalNotification(String title, String body, bool isFinished) {
+    if (isFinished) {
+      // Uses your high-priority notification with sound
+      NotificationService.instance.showSortingFinishedNotification(
+        title: title,
+        body: body,
+      );
+    } else {
+      // Uses your low-priority notification that stays in the bar
+      NotificationService.instance.showSortingStartedNotification(
+        title: title,
+        body: body,
+      );
+    }
   }
 
   Future<void> _finalizeSessionLocally(

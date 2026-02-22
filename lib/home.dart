@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 
-
 // --- App Screens & Widgets ---
 import 'logs.dart';
 import 'sales.dart';
@@ -170,47 +169,45 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      key: _scaffoldKey,
-      endDrawer: const ConnectedDevicesDrawer(),
-      resizeToAvoidBottomInset: false,
-      backgroundColor: const Color(0xFFe9e7e8),
+        key: _scaffoldKey,
+        endDrawer: const ConnectedDevicesDrawer(),
+        resizeToAvoidBottomInset: false,
+        backgroundColor: const Color(0xFFe9e7e8),
 
-      // --- AppBar ---
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF3f2e26),
-        automaticallyImplyLeading: false,
-        title: Row(
-          children: [
-            Image.asset(
-              'assets/app_icon.png',
-              height: 35,
-              width: 35,
+        // --- AppBar ---
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF3f2e26),
+          automaticallyImplyLeading: false,
+          title: Row(
+            children: [
+              Image.asset(
+                'assets/app_icon.png',
+                height: 35,
+                width: 35,
+              ),
+              const SizedBox(width: 1),
+              const Text(
+                'QSAC',
+                style: TextStyle(color: Colors.white, fontSize: 15),
+              ),
+            ],
+          ),
+          titleSpacing: 20.0,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.menu),
+              color: Colors.white,
+              onPressed: () {
+                _scaffoldKey.currentState?.openEndDrawer();
+              },
             ),
-            const SizedBox(width: 1),
-            const Text(
-              'QSAC',
-              style: TextStyle(color: Colors.white, fontSize: 15),
-            ),
+            const SizedBox(width: 10),
           ],
         ),
-        titleSpacing: 20.0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.menu),
-            color: Colors.white,
-            onPressed: () {
-              _scaffoldKey.currentState?.openEndDrawer();
-            },
-          ),
-          const SizedBox(width: 10),
-        ],
-      ),
+        bottomNavigationBar: _buildBottomNavBar(),
 
-      bottomNavigationBar: _buildBottomNavBar(),
-
-      // --- Body with Bottom Nav Overlay ---
-      body: _buildBodyContent()
-    );
+        // --- Body with Bottom Nav Overlay ---
+        body: _buildBodyContent());
   }
 
   // ---------------------------------------------------------
@@ -689,9 +686,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-
   // --- SECTION: Estimate Calculator & Sorting Graph ---
- Widget _buildEstimateAndStats() {
+  Widget _buildEstimateAndStats() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
       child: Row(
@@ -709,7 +705,7 @@ class _HomePageState extends State<HomePage> {
   // Calculator Widget
   Widget _buildEstimateCard() {
     return Container(
-      height: 200, 
+      height: 200,
       decoration: BoxDecoration(
           color: Colors.white, borderRadius: BorderRadius.circular(8)),
       child: Padding(
@@ -808,7 +804,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   // Sorting Graph Widget
- Widget _buildSortingCard() {
+  Widget _buildSortingCard() {
     return SizedBox(
       height:
           200, // <--- KEEP THIS. The graph needs a fixed height to avoid crashing.
