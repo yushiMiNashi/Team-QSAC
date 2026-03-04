@@ -83,6 +83,10 @@
   "notif_started_body": "Gina-sort na ang mga liso. Mahimo nimo tan-awon ang progreso sa Logs Page.",
   "notif_complete_title": "Human na ang Pag-sort! 🎉",
   "notif_complete_body": "Human na ang pag-sort sa liso. Pwede na nimo tan-awon ang mga resulta sa Logs Page📋",
+  "notif_sync_title": "Nag-sync sa Data...",
+  "notif_sync_body": "Naay nakit-an nga unsaved data. Gi-update na ang imong mga logs...",
+  "sync_banner": "Nag-sync sa offline data...",
+  "sync_subtext":"Palihug hulat samtang gi-update ang imong records.",
 
   "logs_title": "Mga Log",
   "delete_confirm_msg": "Sigurado ka ba nga gusto nimo papason kini nga datos?",
@@ -99,7 +103,7 @@
   "todays_record": "Rekord Karong Adlawa",
   "good_beans": "Nindot nga liso",
   "bad_beans": "Daut nga liso",
-  "estimated_price": "Tansiyang Presyo",
+  "estimated_price": "Tansiyang Presyo:",
 
   "recent_logs": "Bag-ong Logs",
 
@@ -140,6 +144,7 @@
   "msg_error": "Error",
 
   "device_connected": "Konektado na ang device",
-  "device_not_found": "Wala nakita ang device"
+  "device_not_found": "Wala nakita ang device",
+  "device_removed_success": "Malampusong natangtang ang device"
 }
 

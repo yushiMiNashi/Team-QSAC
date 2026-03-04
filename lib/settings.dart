@@ -11,6 +11,7 @@ import 'helpAndSupport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'restart_widget.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SettingsPage extends StatefulWidget {
   final String initialMarketPrice;
@@ -713,29 +714,60 @@ class _SettingsPageState extends State<SettingsPage> {
                                               vertical: 12),
                                         ),
                                         onPressed: () async {
-                                          // 1️⃣ Close the reset confirmation dialog
-                                          Navigator.of(context).pop();
+                                          // 1️⃣ Get the Serial Number and SharedPreferences instance
+                                          final prefs = await SharedPreferences
+                                              .getInstance();
+                                          String? currentSerial = prefs.getString(
+                                              'connected_device_id'); // Match your serial key name
 
-                                          // 2️⃣ Reset language to default English
+                                          // 2️⃣ DELETE FROM SUPABASE (Remote Data)
+                                          if (currentSerial != null) {
+                                            final supabase =
+                                                Supabase.instance.client;
+                                            try {
+                                              // Deletes only data linked to this specific device
+                                              await supabase
+                                                  .from('batch_weights')
+                                                  .delete()
+                                                  .eq('device_id',
+                                                      currentSerial);
+                                              await supabase
+                                                  .from('cacao_images')
+                                                  .delete()
+                                                  .eq('device_id',
+                                                      currentSerial);
+                                              await supabase
+                                                  .from('market_prices')
+                                                  .delete()
+                                                  .eq('device_id',
+                                                      currentSerial);
+                                            } catch (e) {
+                                              debugPrint(
+                                                  "Supabase clear failed: $e");
+                                            }
+                                          }
+
+                                          // 3️⃣ RESET LANGUAGE (The part you asked about)
+                                          // We close the dialog first so the context remains valid
+                                          Navigator.of(context).pop();
                                           await context
                                               .setLocale(const Locale('en'));
 
-                                          // 3️⃣ Clear all SharedPreferences
-                                          final prefs = await SharedPreferences
-                                              .getInstance();
+                                          // 4️⃣ CLEAR LOCAL STORAGE (The "Logs" and settings)
                                           await prefs.clear();
                                           await prefs.setString(
                                               'selectedLocale',
-                                              'en'); // default language
+                                              'en'); // Re-save English so it sticks
                                           await prefs.remove('selectedCountry');
 
-                                          // 4️⃣ Clear in-memory data
-                                          SalesStorage().salesList.clear();
+                                          // 5️⃣ CLEAR IN-MEMORY DATA (Wipes the Logs Page data)
+                                          SalesStorage()
+                                              .salesList
+                                              .clear(); // Clears the Sales memory
                                           SortingService.instance.sessions
-                                              .clear();
+                                              .clear(); // THIS clears your LogsPage data!
 
-                                          // 5️⃣ Restart the app widget tree
-                                          // This will show your existing loading page at app start
+                                          // 6️⃣ RESTART APP
                                           RestartWidget.restartApp(context);
                                         },
 

@@ -81,7 +81,7 @@ class SortingSession {
       batchLabel: json['batch_id'] ?? "Batch #${json['id']}",
       status: json['status'] ?? 'completed',
       filename: json['filename'],
-      timestamp: DateTime.parse(json['created_at']),
+      timestamp: DateTime.parse(json['created_at']).toLocal(),
 
       // --- Counts ---
       targetGoodCount: json['good_count'] ?? 0,
@@ -281,6 +281,13 @@ class SortingService with ChangeNotifier {
                   "notif_complete_title".tr(), // "Sorting Complete! 🎉"
                   "notif_complete_body".tr(), // "Bean sorting is finished..."
                   true);
+            }
+            // --- ADD THIS NEW BLOCK ---
+            else if (currentStatus == 'synced') {
+              NotificationService.instance.showSortingFinishedNotification(
+                title: "notif_sync_title".tr(),
+                body: "notif_sync_body".tr(),
+              );
             }
           }
           _lastStatus = currentStatus;

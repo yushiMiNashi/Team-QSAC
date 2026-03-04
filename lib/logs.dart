@@ -122,6 +122,12 @@ class _LogsPageState extends State<LogsPage> {
     setState(() {
       // We reach into the service to get the FRESH sessions list
       _filteredSessions = _sortingService.sessions.where((session) {
+        // 1. If it's the Ghost Row, hide it completely
+        if (session.status == 'timed_out') return false;
+
+        // 2. If it's currently "synced", show the banner but hide the card for now
+        if (session.status == 'synced') return false;
+
         final date = session.timestamp;
         final monthName = getMonthName(date.month);
 
@@ -347,6 +353,91 @@ class _LogsPageState extends State<LogsPage> {
             // ),
 
             // const SizedBox(height: 5),
+            // Inside the Column in logs.dart, above the Graph
+            if (_sortingService.sessions.any((s) => s.status == 'synced'))
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 500),
+                builder: (context, value, child) {
+                  return Opacity(
+                    opacity: value,
+                    child: Transform.translate(
+                      offset:
+                          Offset(0, (1 - value) * -10), // Slides down slightly
+                      child: child,
+                    ),
+                  );
+                },
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 20),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.orange.shade50.withOpacity(0.9),
+                        Colors.white.withOpacity(0.9),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                        color: Colors.orange.shade200.withOpacity(0.5)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.orange.shade100.withOpacity(0.4),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      // Styled Loading Icon
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.orange.shade300),
+                            ),
+                          ),
+                          Icon(Icons.sync,
+                              size: 12, color: Colors.orange.shade800),
+                        ],
+                      ),
+                      const SizedBox(width: 15),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "sync_banner".tr(), // "Syncing offline data..."
+                              style: TextStyle(
+                                color: Colors.orange.shade900,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                            Text(
+                              "sync_subtext"
+                                  .tr(), // Add a small subtext like "Please wait..."
+                              style: TextStyle(
+                                color: Colors.orange.shade700.withOpacity(0.8),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
 
             // 2. Graph Widget
             SortingGraphWidget(sessions: _filteredSessions),

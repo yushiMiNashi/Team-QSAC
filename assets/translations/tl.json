@@ -81,6 +81,10 @@
   "notif_started_body": "Inuuri na ang mga butil. Maaari mong tingnan ang progreso sa Logs Page.",
   "notif_complete_title": "Tapos na ang Pag-uuri! 🎉",
   "notif_complete_body": "Tapos na ang pag-uuri ng butil. Maaari mo nang suriin ang mga resulta sa Logs Page📋",
+  "notif_sync_title": "Nag-a-update ng Data...",
+  "notif_sync_body": "May nahanap na unsaved data. Inaayos na ang iyong mga logs...",
+  "sync_banner": "Nag-a-update ng offline data...",
+  "sync_subtext":"Mangyaring maghintay habang ina-update ang iyong records.",
 
   "logs_title": "Mga Tala",
   "delete_confirm_msg": "Sigurado ka bang nais mong tanggalin ang datos na ito?",
@@ -97,7 +101,7 @@
   "todays_record": "Talaan Ngayong Araw",
   "good_beans": "Ayos na butil",
   "bad_beans": "Sira na butil",
-  "estimated_price": "Tinantiyang Kita",
+  "estimated_price": "Tinantiyang Kita:",
 
   "recent_logs": "Mga Bagong Tala",
 
@@ -138,6 +142,7 @@
   "msg_error": "Error",
 
   "device_connected": "Nakakonekta na ang device",
-  "device_not_found": "Hindi mahanap ang device"
+  "device_not_found": "Hindi mahanap ang device",
+  "device_removed_success": "Matagumpay na natanggal ang device"
 }
 

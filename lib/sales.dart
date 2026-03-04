@@ -451,20 +451,18 @@ class _SalesPageState extends State<SalesPage> {
 
                         // List Items
                         Column(
-                          children: sales.map((sale) {
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Slidable(
-                                key: ValueKey(sale['date']),
-                                endActionPane: ActionPane(
-                                  motion: const DrawerMotion(),
-                                  extentRatio: 0.4,
-                                  children: [
-                                    // Edit
-                                    SlidableAction(
+  children: sales.map((sale) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Slidable(
+        key: ValueKey(sale['date']),
+        endActionPane: ActionPane(
+          motion: const DrawerMotion(),
+          extentRatio: 0.4,
+          children: [
+            // --- EDIT BUTTON ---
+            SlidableAction(
+              // --- EDIT BUTTON ---
                                       onPressed: (context) async {
                                         final result = await showDialog<
                                             Map<String, String>>(
@@ -475,68 +473,132 @@ class _SalesPageState extends State<SalesPage> {
                                         );
 
                                         if (result != null) {
-                                          setState(() {
-                                            final index =
-                                                _salesList.indexOf(sale);
-                                            if (index != -1) {
-                                              _salesList[index] = result;
-                                            }
-                                            _applyFilter();
-                                          });
-                                          await SalesStorage().saveSales();
+                                          final masterList =
+                                              SalesStorage().salesList;
+
+                                          // Find the item in the Singleton list
+                                          final index = masterList.indexWhere(
+                                              (element) =>
+                                                  element['date'] ==
+                                                      sale['date'] &&
+                                                  element['time'] ==
+                                                      sale['time']);
+
+                                          if (index != -1) {
+                                            setState(() {
+                                              // Update the ONLY list that matters
+                                              masterList[index] = result;
+
+                                              // Re-run the filter so _filteredSales gets the new data
+                                              // and the Graph recalculates automatically
+                                              _applyFilter();
+                                            });
+                                            await SalesStorage().saveSales();
+                                          }
                                         }
                                       },
-                                      backgroundColor: Colors.blue,
-                                      foregroundColor: Colors.white,
-                                      icon: Icons.edit,
-                                    ),
-                                    // Delete
-                                    SlidableAction(
+              backgroundColor: Colors.blue,
+              foregroundColor: Colors.white,
+              icon: Icons.edit,
+            ),
+            // --- DELETE BUTTON ---
+            SlidableAction(
+              // --- DELETE BUTTON ---
                                       onPressed: (context) async {
                                         final confirm =
                                             await _showDeleteDialog(context);
                                         if (confirm) {
                                           setState(() {
-                                            _salesList.remove(sale);
-                                            _filteredSales.remove(sale);
+                                            // 1. Remove from the Source of Truth (Singleton)
+                                            SalesStorage()
+                                                .salesList
+                                                .removeWhere((element) =>
+                                                    element['date'] ==
+                                                        sale['date'] &&
+                                                    element['time'] ==
+                                                        sale['time']);
+
+                                            // 2. Refresh everything
+                                            _applyFilter();
                                           });
+                                          // 3. Save to disk
                                           await SalesStorage().saveSales();
                                         }
                                       },
-                                      backgroundColor: Colors.red,
-                                      foregroundColor: Colors.white,
-                                      icon: Icons.delete,
-                                    ),
-                                  ],
-                                ),
-                                child: Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        "${DateFormat('MM/dd/yyyy').format(DateTime.parse(sale['date']!))} • ${sale['time']}",
-                                        style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.black54),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Text(
-                                          "${'sale_kilo'.tr()}: ${sale['kilo']} kg"), // Hardcoded unit as requested
-                                      Text(
-                                          "${'sale_price'.tr()}: ${sale['price']} PHP"), // Hardcoded currency as requested
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              icon: Icons.delete,
+            ),
+          ],
+        ),
+        // --- THE VISUAL CARD ---
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Timestamp: Original style and position
+              Text(
+                "${DateFormat('MM/dd/yyyy').format(DateTime.parse(sale['date']!))} • ${sale['time']}",
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFF4EDE6),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.payments_outlined,
+                        color: Color(0xFF573826), size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      "${sale['kilo']} kg",
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF3f2e26),
+                      ),
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const Text(
+                        "PHP",
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey),
+                      ),
+                      Text(
+                        sale['price']!,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF573826),
                         ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }).toList(),
+),
                         const SizedBox(height: 5),
                       ],
                     );

@@ -102,13 +102,13 @@ class _MarketPricePageState extends State<MarketPricePage> {
     } catch (e) {
       // 6. Offline / Error Fallback
       // If the cloud fails, the local price is ALREADY saved in Step 3.
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text("saved_locally_offline".tr()), // "Saved locally (Offline)"
-          backgroundColor: Colors.orange,
-        ),
-      );
+      // ScaffoldMessenger.of(context).showSnackBar(
+      //   SnackBar(
+      //     content:
+      //         Text("saved_locally_offline".tr()), // "Saved locally (Offline)"
+      //     backgroundColor: Colors.orange,
+      //   ),
+      // );
 
       // We still update the UI parent because the local value changed
       widget.onPriceChanged(value);

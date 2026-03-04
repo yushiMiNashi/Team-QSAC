@@ -59,7 +59,7 @@ class _AddSalesDialogState extends State<AddSalesDialog> {
 
   void _calculatePrice() {
     if (kiloController.text.isEmpty) {
-      priceController.text = "";
+      
       return;
     }
     final kilos = double.tryParse(kiloController.text) ?? 0.0;

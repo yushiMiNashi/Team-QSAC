@@ -79,6 +79,10 @@
   "notif_started_body": "Beans are now sorting. You can check the progress on the Logs Page.",
   "notif_complete_title": "Sorting Complete! 🎉",
   "notif_complete_body": "Bean sorting is finished. You can now review the results in the Logs Page. 📋",
+  "notif_sync_title": "Syncing Data...",
+  "notif_sync_body": "Found unsaved data from your last session. Updating your logs now...",
+  "sync_banner": "Syncing offline data...",
+  "sync_subtext": "Please wait while we update your records.",
 
   "logs_title": "Logs",
   "delete_confirm_msg": "Are you sure you want to delete this data?",
@@ -95,7 +99,7 @@
    "todays_record": "Today's Record",
   "good_beans": "Good beans",
   "bad_beans": "Bad beans",
-  "estimated_price": "Estimated Price",
+  "estimated_price": "Estimated Price:",
 
   "recent_logs": "Recent Logs",
 
@@ -137,7 +141,8 @@
   "msg_error": "Error",
 
   "device_connected": "Device connected",
-  "device_not_found": "Device not found"
+  "device_not_found": "Device not found",
+  "device_removed_success": "Device removed successfully"
 
 }
 

@@ -341,6 +341,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   // --- SECTION: Today's Record Header ---
+  // --- SECTION: Today's Record Header (Artisan Style + Original Background) ---
   Widget _buildTodaysRecord({
     required int totalBeans,
     required int totalGood,
@@ -349,19 +350,25 @@ class _HomePageState extends State<HomePage> {
     required String lowWeight,
     required String sales,
   }) {
+    // Exact Bean Colors
+    const goodBeanColor = Color(0xFFD9A780);
+    const lowBeanColor = Color(0xFF573826);
+
     return Padding(
       padding: const EdgeInsets.all(15),
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius:
+              BorderRadius.circular(15), // Updated to 15 to match Logs
           image: const DecorationImage(
             image: AssetImage('assets/background2.png'),
             fit: BoxFit.cover,
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(
+              20), // Slightly more padding for the bigger text
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -378,63 +385,68 @@ class _HomePageState extends State<HomePage> {
                           fontSize: 22,
                           fontWeight: FontWeight.bold),
                     ),
-                    const SizedBox(height: 8),
-                    Text("$totalBeans ${'beans_sorted_suffix'.tr()}",
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500)),
-                    const SizedBox(height: 8),
-                    _buildTodayCountRow(
+                    const SizedBox(height: 12),
+
+                    // Main Count - Artisan Size
+                    Text(
+                      "$totalBeans ${'beans_sorted_suffix'.tr()}",
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18, // Increased
+                          fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Good Beans Row
+                    _buildTodayArtisanRow(
+                      circleColor: goodBeanColor,
                       label: "good_beans".tr(),
                       count: totalGood,
                       weight: goodWeight,
                     ),
-                    const SizedBox(height: 3),
-                    _buildTodayCountRow(
+                    const SizedBox(height: 4),
+
+                    // Bad Beans Row
+                    _buildTodayArtisanRow(
+                      circleColor: lowBeanColor,
                       label: "bad_beans".tr(),
                       count: totalLow,
                       weight: lowWeight,
                     ),
-                    const SizedBox(height: 12),
-                    const Divider(color: Colors.white, thickness: 0.8),
-                    const SizedBox(height: 8),
 
-                    // --- FIXED: Estimate Row ---
+                    const SizedBox(height: 10),
+                    const Divider(color: Colors.white54, thickness: 2),
+                    const SizedBox(height: 10),
+
+                    // Estimate Row
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Flexible(
-                          // Allows text to wrap or shrink if needed
-                          child: Text(
-                            "estimated_price".tr(),
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w400),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        Text(
+                          "estimated_price".tr(),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400),
                         ),
-                        const SizedBox(
-                            width: 6), // Spacing between label and price
                         Text(
                           sales,
                           style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500),
+                              fontSize: 17, // Increased price visibility
+                              fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              // Cacao Image
+
+              // Cacao Image Overlay
               Padding(
-                padding: const EdgeInsets.only(
-                    top: 30, right: 0, left: 10), // Adjusted padding
+                padding: const EdgeInsets.only(top: 40, left: 10),
                 child: SizedBox(
-                  width: 100, // Slightly reduced width to give text more room
+                  width: 100,
                   height: 100,
                   child: Image.asset('assets/cacao1.png', fit: BoxFit.contain),
                 ),
@@ -443,6 +455,49 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    );
+  }
+
+  // Artisan-style Row for Home Page (Circle + Large Text)
+  Widget _buildTodayArtisanRow({
+    required Color circleColor,
+    required String label,
+    required int count,
+    required String weight,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: circleColor,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white24, width: 1),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          count.toString(),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 19, // Artisan Size
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            "- ${weight}g $label",
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 
