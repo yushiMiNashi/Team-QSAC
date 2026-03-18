@@ -360,7 +360,7 @@ class _HomePageState extends State<HomePage> {
         width: double.infinity,
         decoration: BoxDecoration(
           borderRadius:
-              BorderRadius.circular(15), // Updated to 15 to match Logs
+              BorderRadius.circular(8), // Updated to 15 to match Logs
           image: const DecorationImage(
             image: AssetImage('assets/background2.png'),
             fit: BoxFit.cover,

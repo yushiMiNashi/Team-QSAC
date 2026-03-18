@@ -281,12 +281,13 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   // ---------------------------------------------------------
-  // 6. UI BUILD
+  // 6. UI BUILD (Optimized & Fixed)
   // ---------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
-    final groupedSessions = _groupSessionsByMonth(_filteredSessions);
+    final groupedEntries =
+        _groupSessionsByMonth(_filteredSessions).entries.toList();
 
     if (_isInitialLoad && _filteredSessions.isEmpty) {
       return Scaffold(
@@ -298,22 +299,8 @@ class _LogsPageState extends State<LogsPage> {
       );
     }
 
-    if (_isInitialLoad) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFe9e7e8), // Matches your app theme
-        appBar: AppBar(backgroundColor: const Color(0xFF3f2e26), elevation: 0),
-        body: const Center(
-          child: CircularProgressIndicator(color: Color(0xFF3f2e26)),
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: const Color(0xFFe9e7e8),
-
-      
-
-      // --- AppBar ---
       appBar: AppBar(
         backgroundColor: const Color(0xFF3f2e26),
         automaticallyImplyLeading: false,
@@ -330,275 +317,190 @@ class _LogsPageState extends State<LogsPage> {
           ),
         ),
       ),
-
-      // --- Body ---
-      body: SingleChildScrollView(
-        
-        physics: const ClampingScrollPhysics(),
+      body: ListView.builder(
         padding: const EdgeInsets.all(15),
-        child: Column(
-          children: [
-            // 1. Start Sorting Button
-            // ElevatedButton(
-            //   style: ElevatedButton.styleFrom(
-            //     backgroundColor: const Color(0xFF3f2e26),
-            //     foregroundColor: Colors.white,
-            //     minimumSize: const Size(double.infinity, 50),
-            //     shape: RoundedRectangleBorder(
-            //       borderRadius: BorderRadius.circular(8),
-            //     ),
-            //   ),
-            //   onPressed: _startNewSort,
-            //   child: const Icon(Icons.play_arrow, size: 30),
-            // ),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: groupedEntries.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              children: [
+                if (_sortingService.sessions.any((s) => s.status == 'synced'))
+                  _buildSyncBanner(),
+                SortingGraphWidget(sessions: _filteredSessions),
+                const SizedBox(height: 20),
+              ],
+            );
+          }
 
-            // const SizedBox(height: 5),
-            // Inside the Column in logs.dart, above the Graph
-            if (_sortingService.sessions.any((s) => s.status == 'synced'))
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.0, end: 1.0),
-                duration: const Duration(milliseconds: 500),
-                builder: (context, value, child) {
-                  return Opacity(
-                    opacity: value,
-                    child: Transform.translate(
-                      offset:
-                          Offset(0, (1 - value) * -10), // Slides down slightly
-                      child: child,
-                    ),
-                  );
-                },
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 20),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.orange.shade50.withOpacity(0.9),
-                        Colors.white.withOpacity(0.9),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                        color: Colors.orange.shade200.withOpacity(0.5)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.orange.shade100.withOpacity(0.4),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+          if (index == 1) {
+            return Column(
+              children: [
+                _buildFiltersRow(), // This is now defined below!
+                const SizedBox(height: 15),
+                if (groupedEntries.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 50),
+                    child: Text("No logs found",
+                        style: TextStyle(color: Colors.grey)),
                   ),
-                  child: Row(
-                    children: [
-                      // Styled Loading Icon
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.orange.shade300),
-                            ),
-                          ),
-                          Icon(Icons.sync,
-                              size: 12, color: Colors.orange.shade800),
-                        ],
-                      ),
-                      const SizedBox(width: 15),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "sync_banner".tr(), // "Syncing offline data..."
-                              style: TextStyle(
-                                color: Colors.orange.shade900,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                            Text(
-                              "sync_subtext"
-                                  .tr(), // Add a small subtext like "Please wait..."
-                              style: TextStyle(
-                                color: Colors.orange.shade700.withOpacity(0.8),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              ],
+            );
+          }
+
+          final entry = groupedEntries[index - 2];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 10.0, horizontal: 5.0),
+                child: Text(
+                  entry.key,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: Colors.black54,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
+              ...entry.value.map((session) => SessionCard(
+                    key: ValueKey(session.id),
+                    session: session,
+                    onDelete: () => _showDeleteDialog(session),
+                  )),
+            ],
+          );
+        },
+      ),
+      bottomNavigationBar: _buildBottomNav(), // This is now defined below!
+    );
+  }
 
-            // 2. Graph Widget
-            SortingGraphWidget(sessions: _filteredSessions),
+  // --- NEW: Defined Helper Methods to fix your errors ---
 
-            const SizedBox(height: 20),
-
-            // 3. Filters Row
-            SizedBox(
-              height: 40,
-              width: double.infinity,
-              child: Row(
-                children: [
-                  // Month Dropdown
-                  _buildDropdownContainer(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        hint: Text('month'.tr(),
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.black54)),
-                        value: _selectedMonth,
-                        isExpanded: true,
-                        icon: const Icon(Icons.arrow_drop_down,
-                            color: Colors.black54),
-                        style:
-                            const TextStyle(fontSize: 12, color: Colors.black),
-                        items: _monthNames.map((month) {
-                          return DropdownMenuItem(
-                            value: month,
-                            child: Text(month),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          _selectedMonth = value;
-                          _applyFilter();
-                        },
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: 10),
-
-                  // Year Dropdown
-                  _buildDropdownContainer(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        hint: Text('year'.tr(),
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.black54)),
-                        value: _selectedYear,
-                        isExpanded: true,
-                        icon: const Icon(Icons.arrow_drop_down,
-                            color: Colors.black54),
-                        style:
-                            const TextStyle(fontSize: 12, color: Colors.black),
-                        items: _availableYears.map((year) {
-                          return DropdownMenuItem(
-                            value: year,
-                            child: Text(year),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          _selectedYear = value;
-                          _applyFilter();
-                        },
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: 10),
-
-                  // Reset Button
-                  GestureDetector(
-                    onTap: _resetFilter,
-                    child: Container(
-                      alignment: Alignment.center,
-                      width: 80,
-                      height: 35,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDAAB80),
-                        borderRadius: BorderRadius.circular(50),
-                      ),
-                      child: Text(
-                        "reset".tr(),
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  ),
-                ],
+  Widget _buildFiltersRow() {
+    return SizedBox(
+      height: 40,
+      width: double.infinity,
+      child: Row(
+        children: [
+          _buildDropdownContainer(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                hint: Text('month'.tr(),
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.black54)),
+                value: _selectedMonth,
+                isExpanded: true,
+                items: _monthNames
+                    .map((month) =>
+                        DropdownMenuItem(value: month, child: Text(month)))
+                    .toList(),
+                onChanged: (value) {
+                  _selectedMonth = value;
+                  _applyFilter();
+                },
               ),
             ),
-
-            const SizedBox(height: 5),
-
-            // 4. Session List
-            if (groupedSessions.isEmpty && _filteredSessions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 50),
-                child:
-                    Text("No logs found", style: TextStyle(color: Colors.grey)),
-              )
-            else
-              Column(
-                children: groupedSessions.entries.map((entry) {
-                  final String monthYearHeader = entry.key;
-                  final List<SortingSession> sessionsInMonth = entry.value;
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Month Header
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 10.0, horizontal: 5.0),
-                        child: Text(
-                          monthYearHeader,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Colors.black54,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      // Session Cards
-                      ...sessionsInMonth.map((session) => SessionCard(
-                        key: ValueKey(
-                                "${session.id}_${session.currentGoodCount}_${session.currentLowCount}"),
-                            session: session,
-                            onDelete: () => _showDeleteDialog(session),
-                          )),
-                    ],
-                  );
-                }).toList(),
+          ),
+          const SizedBox(width: 10),
+          _buildDropdownContainer(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                hint: Text('year'.tr(),
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.black54)),
+                value: _selectedYear,
+                isExpanded: true,
+                items: _availableYears
+                    .map((year) =>
+                        DropdownMenuItem(value: year, child: Text(year)))
+                    .toList(),
+                onChanged: (value) {
+                  _selectedYear = value;
+                  _applyFilter();
+                },
               ),
-          ],
-        ),
-      ),
-
-      // --- Bottom Nav ---
-      bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: const Color(0xFFE9DFD5),
-        currentIndex: _selectedIndex,
-        onTap: _onItemTapped,
-        selectedItemColor: const Color(0xFF573826),
-        unselectedItemColor: Colors.grey,
-        type: BottomNavigationBarType.fixed,
-        iconSize: 27,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.attach_money), label: 'Sales'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.settings), label: 'Settings'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: _resetFilter,
+            child: Container(
+              alignment: Alignment.center,
+              width: 80,
+              height: 35,
+              decoration: BoxDecoration(
+                  color: const Color(0xFFDAAB80),
+                  borderRadius: BorderRadius.circular(50)),
+              child: Text("reset".tr(),
+                  style: const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w500)),
+            ),
+          ),
         ],
-        elevation: 5,
       ),
     );
   }
 
-  // --- UI Helper: Dropdown Container Style ---
+  Widget _buildBottomNav() {
+    return BottomNavigationBar(
+      backgroundColor: const Color(0xFFE9DFD5),
+      currentIndex: _selectedIndex,
+      onTap: _onItemTapped,
+      selectedItemColor: const Color(0xFF573826),
+      unselectedItemColor: Colors.grey,
+      type: BottomNavigationBarType.fixed,
+      iconSize: 27,
+      items: const [
+        BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+        BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
+        BottomNavigationBarItem(icon: Icon(Icons.attach_money), label: 'Sales'),
+        BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+      ],
+      elevation: 5,
+    );
+  }
+
+  Widget _buildSyncBanner() {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 500),
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+              offset: Offset(0, (1 - value) * -10), child: child),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [
+            Colors.orange.shade50.withOpacity(0.9),
+            Colors.white.withOpacity(0.9)
+          ]),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: Colors.orange.shade200.withOpacity(0.5)),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.orange)),
+            const SizedBox(width: 15),
+            Text("sync_banner".tr(),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildDropdownContainer({required Widget child}) {
     return Container(
       width: 110,
@@ -614,28 +516,17 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   Future<void> _loadCachedDataAndInit() async {
-    // 1. Initialize service
     await _sortingService.init();
-
-    // 2. Try to load from Local Cache first (Instant)
-    // This ensures the user sees something even if offline
     if (_sortingService.sessions.isNotEmpty) {
       setState(() {
         _isInitialLoad = false;
         _applyFilter();
       });
     }
-
-    // 3. Listen for live updates from Supabase
     _sortingService.addListener(_onDataChanged);
-
-    // 4. Fallback: If after 3 seconds it's still loading and sessions are empty,
-    // stop the spinner so the user isn't stuck forever.
     Future.delayed(const Duration(seconds: 3), () {
       if (mounted && _isInitialLoad) {
-        setState(() {
-          _isInitialLoad = false;
-        });
+        setState(() => _isInitialLoad = false);
       }
     });
   }
