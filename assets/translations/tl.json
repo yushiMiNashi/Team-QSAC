@@ -143,6 +143,11 @@
 
   "device_connected": "Nakakonekta na ang device",
   "device_not_found": "Hindi mahanap ang device",
-  "device_removed_success": "Matagumpay na natanggal ang device"
+  "device_removed_success": "Matagumpay na natanggal ang device",
+
+  "select_date_range": "Pumili ng Petsa",
+  "filter_by_date": "I-filter ayon sa Petsa",
+  "total_sales_label": "KABUUANG BENTA",
+  "select_range": "Pumili ng saklaw"
 }
 

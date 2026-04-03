@@ -142,8 +142,12 @@
 
   "device_connected": "Device connected",
   "device_not_found": "Device not found",
-  "device_removed_success": "Device removed successfully"
+  "device_removed_success": "Device removed successfully",
 
+  "select_date_range": "Select Date Range",
+  "filter_by_date": "Filter by Date Range",
+  "total_sales_label": "TOTAL SALES",
+  "select_range": "Select range"
 }
 
 

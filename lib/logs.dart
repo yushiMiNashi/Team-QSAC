@@ -10,6 +10,8 @@ import 'sales.dart';
 import 'settings.dart';
 import 'sorting_graph.dart';
 import 'session_card.dart';
+import 'package:intl/intl.dart';
+import 'datePicker.dart';
 
 // --- Services ---
 import 'sorting_service.dart';
@@ -35,7 +37,17 @@ class _LogsPageState extends State<LogsPage> {
   String? _selectedYear;
   List<SortingSession> _filteredSessions = [];
 
+  DateTime? _startDate;
+  DateTime? _endDate;
+
   bool _isInitialLoad = true;
+
+  double get _totalSales {
+    return _filteredSessions.fold(0.0, (sum, session) {
+      // Using the getter defined in your SortingSession class
+      return sum + session.estimatedTotalValue;
+    });
+  }
 
   // ---------------------------------------------------------
   // 2. LIFECYCLE METHODS
@@ -120,36 +132,42 @@ class _LogsPageState extends State<LogsPage> {
   /// Filters the main list based on selected dropdowns
   void _applyFilter() {
     setState(() {
-      // We reach into the service to get the FRESH sessions list
       _filteredSessions = _sortingService.sessions.where((session) {
-        // 1. If it's the Ghost Row, hide it completely
-        if (session.status == 'timed_out') return false;
+        // 1. Hide timed out or synced sessions
+        if (session.status == 'timed_out' || session.status == 'synced')
+          return false;
 
-        // 2. If it's currently "synced", show the banner but hide the card for now
-        if (session.status == 'synced') return false;
+        final sessionDate = session.timestamp;
 
-        final date = session.timestamp;
-        final monthName = getMonthName(date.month);
+        // 2. If a Date Range is active, use ONLY the range logic
+        if (_startDate != null && _endDate != null) {
+          return (sessionDate.isAfter(_startDate!) ||
+                  sessionDate.isAtSameMomentAs(_startDate!)) &&
+              (sessionDate.isBefore(_endDate!) ||
+                  sessionDate.isAtSameMomentAs(_endDate!));
+        }
 
-        final monthMatch =
-            _selectedMonth == null || _selectedMonth == monthName;
-        final yearMatch =
-            _selectedYear == null || _selectedYear == date.year.toString();
+        // 3. Fallback: If no range is selected, show everything (or use dropdowns if you still have them)
+        final monthName = getMonthName(sessionDate.month);
+        bool matchesDropdown =
+            (_selectedMonth == null || _selectedMonth == monthName) &&
+                (_selectedYear == null ||
+                    _selectedYear == sessionDate.year.toString());
 
-        return monthMatch && yearMatch;
+        return matchesDropdown;
       }).toList();
 
-      // Keep the newest ones at the top
+      // Always keep newest logs at the top
       _filteredSessions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     });
   }
 
-  /// Resets filters to show all data
   void _resetFilter() {
     setState(() {
       _selectedMonth = null;
       _selectedYear = null;
-      // This will pull the fresh list from the service and sort it
+      _startDate = null;
+      _endDate = null;
       _applyFilter();
     });
   }
@@ -379,68 +397,136 @@ class _LogsPageState extends State<LogsPage> {
 
   // --- NEW: Defined Helper Methods to fix your errors ---
 
-  Widget _buildFiltersRow() {
-    return SizedBox(
-      height: 40,
-      width: double.infinity,
-      child: Row(
-        children: [
-          _buildDropdownContainer(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                hint: Text('month'.tr(),
-                    style:
-                        const TextStyle(fontSize: 12, color: Colors.black54)),
-                value: _selectedMonth,
-                isExpanded: true,
-                items: _monthNames
-                    .map((month) =>
-                        DropdownMenuItem(value: month, child: Text(month)))
-                    .toList(),
-                onChanged: (value) {
-                  _selectedMonth = value;
-                  _applyFilter();
+ Widget _buildFiltersRow() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            // --- IMPROVED CALENDAR SELECTOR ---
+            Expanded(
+              child: GestureDetector(
+                onTap: () async {
+                  final picked = await CustomDateRangePicker.show(
+                    context: context,
+                    initialRange: (_startDate != null && _endDate != null)
+                        ? DateTimeRange(start: _startDate!, end: _endDate!)
+                        : null,
+                  );
+
+                  if (picked != null) {
+                    setState(() {
+                      _startDate = picked.start;
+                      _endDate = DateTime(picked.end.year, picked.end.month,
+                          picked.end.day, 23, 59);
+                    });
+                    _applyFilter();
+                  }
                 },
+                child: Container(
+                  height: 45,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: const Color(0xFF3f2e26).withOpacity(0.1)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.03),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.date_range_rounded,
+                          size: 20, color: Color(0xFF3f2e26)),
+                      const SizedBox(width: 10),
+                      Text(
+                        _startDate == null
+                            ? "filter_by_date".tr()
+                            : "${DateFormat('MMM dd').format(_startDate!)} - ${DateFormat('MMM dd').format(_endDate!)}",
+                        style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF3f2e26),
+                            fontWeight: FontWeight.w500),
+                      ),
+                      const Spacer(),
+                      const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          _buildDropdownContainer(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                hint: Text('year'.tr(),
-                    style:
-                        const TextStyle(fontSize: 12, color: Colors.black54)),
-                value: _selectedYear,
-                isExpanded: true,
-                items: _availableYears
-                    .map((year) =>
-                        DropdownMenuItem(value: year, child: Text(year)))
-                    .toList(),
-                onChanged: (value) {
-                  _selectedYear = value;
-                  _applyFilter();
-                },
+            const SizedBox(width: 10),
+            // --- RESET BUTTON ---
+            GestureDetector(
+              onTap: _resetFilter,
+              child: Container(
+                alignment: Alignment.center,
+                width: 70,
+                height: 45,
+                decoration: BoxDecoration(
+                    color: const Color(0xFFDAAB80),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFDAAB80).withOpacity(0.3),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]),
+                child: Text("reset".tr(),
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ),
+          ],
+        ),
+
+        const SizedBox(height: 16),
+
+        // --- TOTAL SALES CARD ---
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            // Subtle shadow to replace the heavy border look
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: _resetFilter,
-            child: Container(
-              alignment: Alignment.center,
-              width: 80,
-              height: 35,
-              decoration: BoxDecoration(
-                  color: const Color(0xFFDAAB80),
-                  borderRadius: BorderRadius.circular(50)),
-              child: Text("reset".tr(),
-                  style: const TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w500)),
-            ),
+          child: Column(
+            children: [
+              Text(
+                "total_sales_label".tr().toUpperCase(),
+                style: const TextStyle(
+                  color: Colors.grey,
+                  fontSize: 10,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "₱${_totalSales.toStringAsFixed(2)}",
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF3f2e26),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

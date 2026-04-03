@@ -11,6 +11,7 @@ import 'logs.dart';
 import 'settings.dart';
 import 'addSales.dart';
 import 'salesGraph.dart';
+import 'datePicker.dart';
 
 // ======================================================
 // 1. DATA STORAGE CLASS (Singleton)
@@ -111,6 +112,10 @@ class _SalesPageState extends State<SalesPage> {
   int _selectedIndex = 2;
   final List<Map<String, String>> _salesList = SalesStorage().salesList;
   List<Map<String, String>> _filteredSales = [];
+
+  DateTime? _startDate;
+  DateTime? _endDate;
+  DateTimeRange? _selectedRange;
 
   // Filters
   String? _selectedMonth;
@@ -229,26 +234,71 @@ class _SalesPageState extends State<SalesPage> {
 
   void _applyFilter() {
     setState(() {
-      _filteredSales = _salesList.where((sale) {
-        // Use tryParse to prevent the "FormatException" crash
-        final date = DateTime.tryParse(sale['date'] ?? "");
-        if (date == null) return false; // Ignore corrupted data
+      if (_selectedRange == null) {
+        _filteredSales = List.from(_salesList);
+      } else {
+        _filteredSales = _salesList.where((sale) {
+          final date = DateTime.tryParse(sale['date'] ?? "");
+          if (date == null) return false;
 
-        final monthName = tr('months.${date.month}');
-        final monthMatch =
-            _selectedMonth == null || _selectedMonth == monthName;
-        final yearMatch = _selectedYear == null ||
-            _selectedYear!.trim() == date.year.toString();
+          // Normalized dates to ignore time for precise range comparison
+          final start = DateTime(_selectedRange!.start.year,
+              _selectedRange!.start.month, _selectedRange!.start.day);
+          final end = DateTime(_selectedRange!.end.year,
+              _selectedRange!.end.month, _selectedRange!.end.day);
+          final current = DateTime(date.year, date.month, date.day);
 
-        return monthMatch && yearMatch;
-      }).toList();
+          return current.isAtSameMomentAs(start) ||
+              current.isAtSameMomentAs(end) ||
+              (current.isAfter(start) && current.isBefore(end));
+        }).toList();
+      }
     });
+  }
+
+  Future<void> _showMyDateRangePicker() async {
+    final DateTimeRange? picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(hours: 23)),
+      initialDateRange: _selectedRange,
+      saveText: "save".tr(),
+      helpText: "select_range".tr(),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            // Use DialogThemeData to fix your earlier error
+            dialogTheme: DialogThemeData(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+            ),
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF3f2e26), // Dark Cacao
+              onPrimary: Colors.white,
+              onSurface: Color(0xFF3f2e26),
+              secondary: Color(0xFFDAAB80), // Tan selection bridge
+            ),
+          ),
+          child: Localizations.override(
+            context: context,
+            locale: context.locale, // Forces language sync
+            child: child!,
+          ),
+        );
+      },
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedRange = picked;
+        _applyFilter();
+      });
+    }
   }
 
   void _resetFilter() {
     setState(() {
-      _selectedMonth = null;
-      _selectedYear = null;
+      _selectedRange = null;
       _filteredSales = List.from(_salesList);
     });
   }
@@ -299,10 +349,31 @@ class _SalesPageState extends State<SalesPage> {
     if (mounted) setState(() => _selectedIndex = index);
   }
 
+  Future<void> _showCustomDateRangePicker() async {
+    // CALLING THE EXTERNAL CLASS FROM datePicker.dart
+    final DateTimeRange? picked = await CustomDateRangePicker.show(
+      context: context,
+      initialRange: _selectedRange,
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedRange = picked;
+        _startDate = picked.start;
+        _endDate = DateTime(
+            picked.end.year, picked.end.month, picked.end.day, 23, 59, 59);
+      });
+      _applyFilter();
+    }
+  }
+
   // --- UI Build ---
   @override
   Widget build(BuildContext context) {
     final groupedSales = _groupSalesByMonthYear(context, _filteredSales);
+
+    double totalSales = _filteredSales.fold(
+        0, (sum, item) => sum + (double.tryParse(item['price'] ?? '0') ?? 0));
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -332,87 +403,107 @@ class _SalesPageState extends State<SalesPage> {
           child: Column(
             children: [
               // 1. Sales Graph
-              SalesGraphWidget(
-                salesList: _filteredSales,
-                maxY: 5000,
-              ),
-
+              SalesGraphWidget(salesList: _filteredSales, maxY: 5000),
               const SizedBox(height: 20),
 
-              // 2. Filters
-              SizedBox(
-                height: 40,
-                width: double.infinity,
-                child: Row(
-                  children: [
-                    // Month Dropdown
-                    _buildDropdownContainer(
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          hint: Text('month'.tr(),
-                              style: const TextStyle(fontSize: 12)),
-                          value: _selectedMonth,
-                          isExpanded: true,
-                          items: months.map((month) {
-                            return DropdownMenuItem(
-                              value: month,
-                              child: Text(month,
-                                  style: const TextStyle(fontSize: 12)),
-                            );
-                          }).toList(),
-                          onChanged: (value) {
-                            _selectedMonth = value;
-                            _applyFilter();
-                          },
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 10),
-
-                    // Year Dropdown
-                    _buildDropdownContainer(
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          hint: Text('year'.tr(),
-                              style: const TextStyle(fontSize: 12)),
-                          value: _selectedYear,
-                          isExpanded: true,
-                          items: years.map((year) {
-                            return DropdownMenuItem(
-                              value: year,
-                              child: Text(year,
-                                  style: const TextStyle(fontSize: 12)),
-                            );
-                          }).toList(),
-                          onChanged: (value) {
-                            _selectedYear = value;
-                            _applyFilter();
-                          },
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 10),
-
-                    // Reset Button
-                    GestureDetector(
-                      onTap: _resetFilter,
+              // REPLACED: Simple & Modern Filter Bar
+              // --- Modern Filter Bar with Arrow and Reset ---
+              Row(
+                children: [
+                  // Calendar Selector
+                  Expanded(
+                    child: GestureDetector(
+                      onTap:
+                          _showCustomDateRangePicker, // Your function to show showDateRangePicker
                       child: Container(
-                        alignment: Alignment.center,
-                        width: 80,
-                        height: 35,
+                        height: 45,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDAAB80),
-                          borderRadius: BorderRadius.circular(50),
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: const Color(0xFF3f2e26).withOpacity(0.1)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.03),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                        child: Text(
-                          'reset'.tr(),
-                          style: const TextStyle(
-                              color: Colors.white, fontWeight: FontWeight.w500),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.date_range_rounded,
+                                size: 20, color: Color(0xFF3f2e26)),
+                            const SizedBox(width: 10),
+                            Text(
+                              _selectedRange == null
+                                  ? "filter_by_date".tr()
+                                  : "${DateFormat('MMM dd').format(_selectedRange!.start)} - ${DateFormat('MMM dd').format(_selectedRange!.end)}",
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF3f2e26),
+                                  fontWeight: FontWeight.w500),
+                            ),
+                            const Spacer(),
+                            const Icon(Icons.arrow_drop_down,
+                                color: Colors.grey),
+                          ],
                         ),
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Reset Button (The Tan colored box)
+                  GestureDetector(
+                    onTap: _resetFilter,
+                    child: Container(
+                      alignment: Alignment.center,
+                      width: 70,
+                      height: 45,
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFDAAB80),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFDAAB80).withOpacity(0.3),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]),
+                      child: Text("reset".tr(),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 15),
+
+              // NEW: Total Sales Display Card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Column(
+                  children: [
+                    Text("total_sales_label".tr().toUpperCase(),
+                        style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 10,
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    Text("₱${totalSales.toStringAsFixed(2)}",
+                        style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF3f2e26))),
                   ],
                 ),
               ),

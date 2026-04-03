@@ -145,6 +145,11 @@
 
   "device_connected": "Konektado na ang device",
   "device_not_found": "Wala nakita ang device",
-  "device_removed_success": "Malampusong natangtang ang device"
+  "device_removed_success": "Malampusong natangtang ang device",
+
+  "select_date_range": "Pagpili og Petsa",
+  "filter_by_date": "I-filter pinaagi sa Petsa",
+  "total_sales_label": "KINATIBUK-ANG BALIGYA",
+  "select_range": "Pagpili og range"
 }
 
