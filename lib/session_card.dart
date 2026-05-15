@@ -17,13 +17,22 @@ class SessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+
+    final displayGoodCount = session.currentGoodCount.abs();
+    final displayLowCount = session.currentLowCount.abs();
+    final displayGoodWeight = session.currentGoodWeight.abs();
+    final displayLowWeight = session.currentLowWeight.abs();
+    final displayTotalValue = session.estimatedTotalValue.abs();
+    final displayTotalCount =
+        (session.currentGoodCount + session.currentLowCount).abs();
+
     final formattedTimestamp =
         DateFormat('MM/dd/yyyy • h:mm a').format(session.timestamp.toLocal());
     final formattedSales = NumberFormat.currency(
       locale: 'en_PH',
       symbol: '₱',
       decimalDigits: 2,
-    ).format(session.estimatedTotalValue);
+    ).format(displayTotalValue);
 
     // Style constants
     const primaryColor = Color(0xFF573826); // Deep Cacao Brown
@@ -81,7 +90,7 @@ class SessionCard extends StatelessWidget {
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Text(
-                          '${session.currentGoodCount + session.currentLowCount}',
+                          '$displayTotalCount',
                           style: const TextStyle(
                               fontSize: 28, // Increased for impact
                               fontWeight: FontWeight.bold,
@@ -107,16 +116,16 @@ class SessionCard extends StatelessWidget {
                           child: _buildStyledStat(
                             goodBeanColor,
                             'good_label'.tr(),
-                            session.currentGoodCount,
-                            session.currentGoodWeight,
+                            displayGoodCount,
+                            displayGoodWeight,
                           ),
                         ),
                         Expanded(
                           child: _buildStyledStat(
                             lowBeanColor,
                             'low_label'.tr(),
-                            session.currentLowCount,
-                            session.currentLowWeight,
+                            displayLowCount,
+                            displayLowWeight,
                           ),
                         ),
                       ],
