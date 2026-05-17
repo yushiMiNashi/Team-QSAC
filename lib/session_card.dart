@@ -3,172 +3,166 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:intl/intl.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'sorting_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SessionCard extends StatelessWidget {
   final SortingSession session;
   final VoidCallback? onDelete;
+   final String? highlight;
 
   const SessionCard({
     super.key,
     required this.session,
     this.onDelete,
+    this.highlight,
   });
+
+  // Dynamic threshold formatting: Under 1000 grams -> 'g', Over/Equal 1000 grams -> 'kg'
+  String _formatDynamicWeight(double weightInGrams) {
+    if (weightInGrams >= 1000) {
+      double kgValue = weightInGrams / 1000;
+      return kgValue % 1 == 0
+          ? '${kgValue.toStringAsFixed(0)} kg'
+          : '${kgValue.toStringAsFixed(1)} kg';
+    } else {
+      return '${weightInGrams.toStringAsFixed(0)} g';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-
     final displayGoodCount = session.currentGoodCount.abs();
     final displayLowCount = session.currentLowCount.abs();
     final displayGoodWeight = session.currentGoodWeight.abs();
     final displayLowWeight = session.currentLowWeight.abs();
-    final displayTotalValue = session.estimatedTotalValue.abs();
+
+    final bool showGoodOnly = highlight == "good";
+    final bool showLowOnly = highlight == "low";
+
+    // Total aggregate header values
     final displayTotalCount =
         (session.currentGoodCount + session.currentLowCount).abs();
+    final double totalWeightGrams = displayGoodWeight + displayLowWeight;
 
+    // 2. FIXED LOGIC: Base individual estimations directly on their own weights (Converted grams to kg)
+    final double calculatedGoodValue =
+        (displayGoodWeight / 1000.0) * session.priceGoodAtSession;
+    final double calculatedBadValue =
+        (displayLowWeight / 1000.0) * session.priceBadAtSession;
+
+    // 3. Formatter Rules
     final formattedTimestamp =
         DateFormat('MM/dd/yyyy • h:mm a').format(session.timestamp.toLocal());
-    final formattedSales = NumberFormat.currency(
-      locale: 'en_PH',
-      symbol: '₱',
-      decimalDigits: 2,
-    ).format(displayTotalValue);
+    final priceFormatter = NumberFormat('#,##0', 'en_PH');
 
-    // Style constants
-    const primaryColor = Color(0xFF573826); // Deep Cacao Brown
-    const goodBeanColor = Color(0xFFD9A780); // Light Cacao
-    const lowBeanColor = Color(0xFF573826); // Dark Cacao (Same as primary)
+    final formattedGoodPrice = priceFormatter.format(calculatedGoodValue);
+    final formattedBadPrice = priceFormatter.format(calculatedBadValue);
+
+    const textDarkColor = Color(0xFF1A1A1A);
+    const textMutedColor = Color(0xFF9E9E9E);
+    const goodColor = Color(0xFFD9A780);
+    const badColor = Color(0xFF5A3E2B);
+
+    
 
     Widget innerCard = Container(
       width: double.infinity,
-      // ADD THIS LINE TO FIX THE LEAKING COLORS
       clipBehavior: Clip.antiAlias,
-
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
+            color: Colors.black.withOpacity(0.03),
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: IntrinsicHeight(
-        child: Row(
+      child: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // 1. Status Accent Bar
-            // (Now it will be automatically rounded on the left because of Clip.antiAlias)
-            
-
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 2. Header: Date & Process Indicator
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          formattedTimestamp,
-                          style: TextStyle(
-                              color: Colors.grey.shade500,
-                              fontSize: 12, // Slightly increased
-                              fontWeight: FontWeight.w500),
-                        ),
-                        if (session.isInProcess) const BlinkingText(),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // 3. Main Stats: Total Count
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          '$displayTotalCount',
-                          style: const TextStyle(
-                              fontSize: 28, // Increased for impact
-                              fontWeight: FontWeight.bold,
-                              color: primaryColor),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'beans_sorted_suffix'.tr().toUpperCase(),
-                          style: TextStyle(
-                              fontSize: 11, // Slightly increased
-                              letterSpacing: 0.5,
-                              color: Colors.grey.shade400,
-                              fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16), // More breathing room
-
-                    // 4. Detailed Breakdown (Using custom solid circles)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildStyledStat(
-                            goodBeanColor,
-                            'good_label'.tr(),
-                            displayGoodCount,
-                            displayGoodWeight,
-                          ),
-                        ),
-                        Expanded(
-                          child: _buildStyledStat(
-                            lowBeanColor,
-                            'low_label'.tr(),
-                            displayLowCount,
-                            displayLowWeight,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    // 5. Footer: Estimated Value
-                    if (!session.isInProcess) ...[
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10), // Increased padding
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFBF9F7),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('estimated_sales'.tr(),
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.black54,
-                                    fontWeight: FontWeight.w500)),
-                            Text(formattedSales,
-                                style: const TextStyle(
-                                    fontSize: 17, // Increased size
-                                    color: primaryColor,
-                                    fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
+            // 1. Header Row: Timestamp + Live Blinking State Status
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  formattedTimestamp,
+                  style: const TextStyle(
+                    color: textMutedColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
-              ),
+                // Listens directly to the service's realtime status flag!
+                if (session.isInProcess) const BlinkingText(),
+              ],
             ),
+            const SizedBox(height: 5),
+
+            Divider(
+              color: Colors.grey.withOpacity(0.2),
+              thickness: 1.3,
+              height: 1,
+            ),
+            const SizedBox(height: 10),
+
+            // 2. Title Section
+            Row(
+              children: [
+                Text(
+                  _formatDynamicWeight(totalWeightGrams),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: textDarkColor,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'Bean Sorted',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: textDarkColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // 3. GOOD BEAN ROW BLOCK
+            if (!showLowOnly) ...[
+              _buildQualityRow(
+                color: goodColor,
+                label: 'High Grade',
+                weightText: _formatDynamicWeight(session.currentGoodWeight),
+                estimatedPrice: formattedGoodPrice,
+                textColor: textDarkColor,
+                mutedColor: textMutedColor,
+                showPrice: !session.isInProcess,
+              ),
+              const SizedBox(height: 10),
+            ],
+
+            // 4. BAD BEAN ROW BLOCK
+            if (!showGoodOnly)
+              _buildQualityRow(
+                color: badColor,
+                label: 'Low Grade',
+                weightText: _formatDynamicWeight(session.currentLowWeight),
+                estimatedPrice: formattedBadPrice,
+                textColor: textDarkColor,
+                mutedColor: textMutedColor,
+                showPrice: !session.isInProcess,
+              ),
           ],
         ),
       ),
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
+      padding: const EdgeInsets.only(bottom: 14.0),
       child: onDelete != null
           ? Slidable(
               key: ValueKey(session.id),
@@ -181,8 +175,6 @@ class SessionCard extends StatelessWidget {
                     backgroundColor: Colors.red.shade400,
                     foregroundColor: Colors.white,
                     icon: Icons.delete_outline_rounded,
-                    // 2. SET RADIUS TO ZERO
-                    // The outer 'innerCard' clipBehavior will handle the rounding
                     borderRadius: BorderRadius.zero,
                   ),
                 ],
@@ -193,59 +185,89 @@ class SessionCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStyledStat(
-      Color circleColor, String label, int count, double weight) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+  Widget _buildQualityRow({
+    required Color color,
+    required String label,
+    required String weightText,
+    required String estimatedPrice,
+    required Color textColor,
+    required Color mutedColor,
+    required bool showPrice,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. Solid Color Circle
         Container(
-          width: 14, // Balanced size
-          height: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: circleColor,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.black.withOpacity(0.05), width: 1),
+            color: const Color(0xFFF8F9FA),
+            borderRadius: BorderRadius.circular(8),
           ),
-        ),
-        const SizedBox(width: 10),
-
-        // 2. Stats Column
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
             children: [
-              Text(
-                count.toString(),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 19, // Larger count for field visibility
-                  color: Color(0xFF333333),
-                  height: 1.1,
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
                 ),
               ),
+              const SizedBox(width: 12),
               Text(
-                '${weight.toStringAsFixed(1)}g $label',
+                label,
                 style: TextStyle(
-                  fontSize: 13, // Larger subtext
-                  color: Colors.grey.shade600,
+                  fontSize: 15,
+                  color: mutedColor,
                   fontWeight: FontWeight.w500,
                 ),
-                overflow: TextOverflow.ellipsis,
+              ),
+              const Spacer(),
+              Text(
+                weightText,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                ),
               ),
             ],
           ),
         ),
+        if (showPrice) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Estimated Price:',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: mutedColor,
+                  ),
+                ),
+                Text(
+                  '$estimatedPrice PHP',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
 // ---------------------------------------------------------
-// 3. ANIMATION COMPONENT
+// BLINKING SYSTEM COMPONENT
 // ---------------------------------------------------------
-
 class BlinkingText extends StatefulWidget {
   const BlinkingText({super.key});
 
@@ -277,10 +299,12 @@ class _BlinkingTextState extends State<BlinkingText>
     return FadeTransition(
       opacity: _controller,
       child: Text(
-        'in_process'.tr(),
+        'in_process'.tr(), // Renders your localized "sorting..." text cleanly
         style: const TextStyle(
-          color: Colors.grey,
+          color: Colors
+              .orange, // Made slightly distinct so users track active streams easily
           fontStyle: FontStyle.italic,
+          fontWeight: FontWeight.bold,
         ),
       ),
     );

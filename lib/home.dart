@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'inventory_service.dart';
+import 'bean_metrics_widgets.dart';
 
 // --- App Screens & Widgets ---
 import 'logs.dart';
@@ -13,6 +16,7 @@ import 'connectedDevicesDrawer.dart';
 import 'session_card.dart';
 import 'salesGraph.dart';
 import 'home_sortingGraph.dart';
+import 'sorting_graph.dart';
 
 // --- Services ---
 import 'sorting_service.dart';
@@ -40,6 +44,20 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _kiloControllerHome = TextEditingController();
 
+  String _formatDynamicWeight(double weightInGrams) {
+    if (weightInGrams >= 1000) {
+      double kgValue = weightInGrams / 1000;
+      return kgValue % 1 == 0
+          ? '${kgValue.toStringAsFixed(0)} kg'
+          : '${kgValue.toStringAsFixed(1)} kg';
+    } else {
+      return '${weightInGrams.toStringAsFixed(0)} g';
+    }
+  }
+
+  String _calculatorSelectedQuality = 'Good';
+  late String _badMarketPrice = "0";
+
   // Navigation
   int _selectedIndex = 0;
 
@@ -66,6 +84,19 @@ class _HomePageState extends State<HomePage> {
     _marketPrice = widget.initialMarketPrice;
     _calculatePrice();
     _loadSalesOnce();
+    InventoryService.instance.refreshInventory();
+
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) {
+        setState(() {
+          // Use the correct updated keys
+          _marketPrice =
+              prefs.getString('market_price_good') ?? widget.initialMarketPrice;
+          _badMarketPrice = prefs.getString('market_price_bad') ?? "0";
+          _calculatePrice(); // Recalculate with active values
+        });
+      }
+    });
 
     // Listeners
     _kiloControllerHome.addListener(_calculatePrice);
@@ -85,15 +116,35 @@ class _HomePageState extends State<HomePage> {
 
   /// Listener callback to rebuild UI when sorting data changes via IoT
   void _onDataChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) {
+        setState(() {
+          // Use the correct updated keys
+          _marketPrice =
+              prefs.getString('market_price_good') ?? widget.initialMarketPrice;
+          _badMarketPrice = prefs.getString('market_price_bad') ?? "0";
+          _calculatePrice();
+        });
+      }
+    });
   }
 
   /// Calculates the Estimated Price (Kilo Input * Market Price)
+  /// Calculates the Estimated Price (Kilo Input * Selected Market Price)
   void _calculatePrice() {
-    final kilo = double.tryParse(_kiloControllerHome.text) ?? 0.0;
-    final marketPrice = double.tryParse(_marketPrice) ?? 0.0;
+    final kilo = double.tryParse(_kiloControllerHome.text) ?? 0.0; 
+    
+    // Choose the corresponding price depending on the active selector tab
+    double activePricePerKg = 0.0;
+    if (_calculatorSelectedQuality == 'Good') {
+      activePricePerKg = double.tryParse(_marketPrice) ?? 0.0; 
+    } else {
+      activePricePerKg = double.tryParse(_badMarketPrice) ?? 0.0;
+    }
+
     setState(() {
-      _estimatedPrice = kilo * marketPrice;
+      _estimatedPrice = kilo * activePricePerKg; 
     });
   }
 
@@ -120,7 +171,22 @@ class _HomePageState extends State<HomePage> {
 
   /// Bottom Navigation Bar Handler
   void _onItemTapped(int index) async {
-    if (index == 0) return; // Already on Home
+    if (index == 0) {
+      // Re-load fresh prices from memory instantly when returning back to Home Tab
+      SharedPreferences.getInstance().then((prefs) {
+        if (mounted) {
+          setState(() {
+            _marketPrice = prefs.getString('market_price_good') ??
+                widget.initialMarketPrice;
+            _badMarketPrice = prefs.getString('market_price_bad') ?? "0";
+            _calculatePrice();
+          });
+        }
+      });
+    }
+    setState(() {
+      _selectedIndex = index;
+    });
 
     // Navigation Logic: Using PushReplacement to switch root pages
     if (index == 1) {
@@ -144,7 +210,7 @@ class _HomePageState extends State<HomePage> {
     } else if (index == 3) {
       // Preload settings data before navigating
       SharedPreferences prefs = await SharedPreferences.getInstance();
-      final marketPrice = prefs.getString('market_price') ?? "0";
+      final marketPrice = prefs.getString('market_price_good') ?? "0";
       final notificationsEnabled =
           prefs.getBool('notifications_enabled') ?? false;
 
@@ -240,30 +306,63 @@ class _HomePageState extends State<HomePage> {
           session.marketPriceAtTimeOfSorting;
     }
 
-    // C. Formatting
-    final String formattedGoodWeight = totalGoodWeight.toStringAsFixed(1);
-    final String formattedLowWeight = totalLowWeight.toStringAsFixed(1);
-    final String formattedSales = NumberFormat.currency(
-      locale: 'en_PH',
-      symbol: '₱',
-      decimalDigits: 2,
-    ).format(totalSales);
-
+    // NEW CLEAN CODE (FIXES ERROR)
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         children: [
           // 1. Today's Record Card (Conditional)
-          if (todaySessions.isNotEmpty)
-            _buildTodaysRecord(
-              totalBeans: totalBeans,
-              totalGood: totalGood,
-              totalLow: totalLow,
-              goodWeight: formattedGoodWeight,
-              lowWeight: formattedLowWeight,
-              sales: formattedSales,
+          if (todaySessions.isNotEmpty) ...[
+            Builder(
+              builder: (context) {
+                // A. Accumulate weights for today
+                double totalGoodWeightGrams = todaySessions.fold<double>(
+                  0.0,
+                  (sum, session) => sum + session.currentGoodWeight.abs(),
+                );
+                double totalBadWeightGrams = todaySessions.fold<double>(
+                  0.0,
+                  (sum, session) => sum + session.currentLowWeight.abs(),
+                );
+
+                // B. Calculate individual prices based on session market metrics (converting grams to kg)
+                double currentMarketPriceValue =
+                    double.tryParse(_marketPrice) ?? 0.0;
+                double combinedTotalPrice = 0.0;
+
+                for (var session in todaySessions) {
+                  // Fall back to current market price if session custom fields are absent
+                  double goodPrice =
+                      (session.toJson()['price_good_at_session'] ??
+                              currentMarketPriceValue)
+                          .toDouble();
+                  double badPrice = (session.toJson()['price_bad_at_session'] ??
+                          currentMarketPriceValue)
+                      .toDouble();
+
+                  combinedTotalPrice +=
+                      (session.currentGoodWeight.abs() / 1000.0) * goodPrice;
+                  combinedTotalPrice +=
+                      (session.currentLowWeight.abs() / 1000.0) * badPrice;
+                }
+
+                // C. Format the combined sum beautifully
+                String totalCombinedSalesFormatted = NumberFormat.currency(
+                  locale: 'en_PH',
+                  symbol: '₱',
+                  decimalDigits: 2,
+                ).format(combinedTotalPrice);
+
+                // D. Send accurate computed data down to the layout UI card
+                return _buildTodaysRecord(
+                  totalGoodWeightGrams: totalGoodWeightGrams,
+                  totalBadWeightGrams: totalBadWeightGrams,
+                  sales: totalCombinedSalesFormatted,
+                );
+              },
             ),
+          ],
 
           if (todaySessions.isEmpty)
             const SizedBox(height: 15)
@@ -274,6 +373,9 @@ class _HomePageState extends State<HomePage> {
           _buildQuickActions(),
           const SizedBox(height: 20),
 
+          _buildAvailableBeanSection(),
+          const SizedBox(height: 15),
+
           // 3. Sales Graph Container
           _buildSalesContainer(),
           const SizedBox(height: 15),
@@ -281,78 +383,36 @@ class _HomePageState extends State<HomePage> {
           // 4. Estimation & Sorting Stats
           _buildEstimateAndStats(),
           const SizedBox(height: 20),
-
-          // 5. Recent Activity Logs
-          _buildRecentLogs(context),
-          const SizedBox(height: 20),
-        ],
-      ),
-    );
-  }
-
-  // --- SECTION: Recent Logs (Responsive Version) ---
-  Widget _buildRecentLogs(BuildContext context) {
-    final finishedSessions =
-        _sortingService.sessions.where((s) => !s.isInProcess).toList();
-
-    finishedSessions.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    final recentSessions = finishedSessions.take(5).toList();
-
-    if (recentSessions.isEmpty) return const SizedBox.shrink();
-
-    final screenWidth = MediaQuery.of(context).size.width;
-
-    // Adaptive padding for mobile / tablet
-    final horizontalPadding = screenWidth >= 900
-        ? screenWidth * 0.15
-        : screenWidth >= 600
-            ? screenWidth * 0.10
-            : 15.0;
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            "recent_logs".tr(),
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF737373),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Safe list rendering
-          ListView.builder(
-            itemCount: recentSessions.length,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemBuilder: (context, index) {
-              return SessionCard(
-                session: recentSessions[index],
-              );
-            },
-          ),
         ],
       ),
     );
   }
 
   // --- SECTION: Today's Record Header ---
-  // --- SECTION: Today's Record Header (Artisan Style + Original Background) ---
   Widget _buildTodaysRecord({
-    required int totalBeans,
-    required int totalGood,
-    required int totalLow,
-    required String goodWeight,
-    required String lowWeight,
+    required double totalGoodWeightGrams,
+    required double totalBadWeightGrams,
     required String sales,
   }) {
-    // Exact Bean Colors
+    // Exact Bean Colors matching your styling theme
     const goodBeanColor = Color(0xFFD9A780);
     const lowBeanColor = Color(0xFF573826);
+
+    // Calculate total weight combined
+    double combinedTotalWeightGrams =
+        totalGoodWeightGrams + totalBadWeightGrams;
+
+    // Helper inside the widget to handle clean dynamic weight string generation
+    String formatWeight(double weightInGrams) {
+      if (weightInGrams >= 1000) {
+        double kgValue = weightInGrams / 1000;
+        return kgValue % 1 == 0
+            ? '${kgValue.toStringAsFixed(0)} kg'
+            : '${kgValue.toStringAsFixed(1)} kg';
+      } else {
+        return '${weightInGrams.toStringAsFixed(0)} g';
+      }
+    }
 
     return Padding(
       padding: const EdgeInsets.all(15),
@@ -360,19 +420,18 @@ class _HomePageState extends State<HomePage> {
         width: double.infinity,
         decoration: BoxDecoration(
           borderRadius:
-              BorderRadius.circular(8), // Updated to 15 to match Logs
+              BorderRadius.circular(15), // Matches your Logs page rounding
           image: const DecorationImage(
             image: AssetImage('assets/background2.png'),
             fit: BoxFit.cover,
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(
-              20), // Slightly more padding for the bigger text
+          padding: const EdgeInsets.all(20),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Stats Column
+              // Stats Column Layout
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,54 +446,69 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Main Count - Artisan Size
-                    Text(
-                      "$totalBeans ${'beans_sorted_suffix'.tr()}",
-                      style: const TextStyle(
+                    // Main Total Weight Header Display (replaces raw bean counts)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        "${formatWeight(combinedTotalWeightGrams)} Total Weight",
+                        style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 18, // Increased
-                          fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Good Beans Row
-                    _buildTodayArtisanRow(
-                      circleColor: goodBeanColor,
-                      label: "good_beans".tr(),
-                      count: totalGood,
-                      weight: goodWeight,
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Bad Beans Row
-                    _buildTodayArtisanRow(
-                      circleColor: lowBeanColor,
-                      label: "bad_beans".tr(),
-                      count: totalLow,
-                      weight: lowWeight,
-                    ),
-
-                    const SizedBox(height: 10),
-                    const Divider(color: Colors.white54, thickness: 2),
-                    const SizedBox(height: 10),
-
-                    // Estimate Row
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          "estimated_price".tr(),
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
                         ),
-                        Text(
-                          sales,
-                          style: const TextStyle(
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Good Beans Breakdown Row (Weights Only)
+                    _buildTodayWeightArtisanRow(
+                      circleColor: goodBeanColor,
+                      label: "High Grade",
+                      weightText: formatWeight(totalGoodWeightGrams),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Bad Beans Breakdown Row (Weights Only)
+                    _buildTodayWeightArtisanRow(
+                      circleColor: lowBeanColor,
+                      label: "Low Grade",
+                      weightText: formatWeight(totalBadWeightGrams),
+                    ),
+
+                    const SizedBox(height: 12),
+                    const Divider(color: Colors.white54, thickness: 1.5),
+                    const SizedBox(height: 10),
+
+                    // Total Estimated Price Row
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            "estimated_price".tr(),
+                            style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 17, // Increased price visibility
-                              fontWeight: FontWeight.bold),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              sales,
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -458,95 +532,57 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // Artisan-style Row for Home Page (Circle + Large Text)
-  Widget _buildTodayArtisanRow({
+  // Updated inner row layout helper designed to display weights cleanly without counts
+  Widget _buildTodayWeightArtisanRow({
     required Color circleColor,
     required String label,
-    required int count,
-    required String weight,
+    required String weightText,
   }) {
     return Row(
       children: [
         Container(
-          width: 12,
-          height: 12,
+          width: 13,
+          height: 13,
           decoration: BoxDecoration(
             color: circleColor,
             shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 1),
+            border: Border.all(
+              color: Colors.white,
+              width: 1,
+            ),
           ),
         ),
-        const SizedBox(width: 12),
-        Text(
-          count.toString(),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 19, // Artisan Size
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
-            "- ${weight}g $label",
+            "$label:",
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w400,
             ),
-            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              weightText,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ),
       ],
     );
   }
 
-  // --- Helper for Today's Record Row ---
-  Widget _buildTodayCountRow({
-    required String label,
-    required int count,
-    required String weight,
-  }) {
-    return Row(
-      children: [
-        // Count
-        SizedBox(
-          width: 35, // Kept this small fixed width for basic number alignment
-          child: Text(
-            count.toString(),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ),
-        // Label - FIXED: Uses Expanded to fill space and prevent overflow
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-            ),
-            overflow: TextOverflow.ellipsis, // Adds "..." if text is too long
-            maxLines: 1,
-          ),
-        ),
-        const SizedBox(width: 4),
-        // Weight
-        Text(
-          "- ${weight}g",
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-      ],
-    );
-  }
 
   // --- SECTION: Quick Action Buttons (Fixed Grid Layout) ---
   Widget _buildQuickActions() {
@@ -647,26 +683,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // --- Helper for Quick Buttons ---
-  // Widget _buildQuickButton(String label, Color color, VoidCallback onTap) {
-  //   return GestureDetector(
-  //     onTap: onTap,
-  //     child: Container(
-  //       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-  //       margin: const EdgeInsets.only(right: 12),
-  //       decoration: BoxDecoration(
-  //           color: color, borderRadius: BorderRadius.circular(50)),
-  //       child: Center(
-  //         child: Text(label,
-  //             style: const TextStyle(
-  //                 color: Colors.white,
-  //                 fontWeight: FontWeight.bold,
-  //                 fontSize: 11)),
-  //       ),
-  //     ),
-  //   );
-  // }
-
   // --- NEW Helper for Grid Buttons (Circular Icon Style) ---
   Widget _buildGridButton({
     required String label,
@@ -674,6 +690,8 @@ class _HomePageState extends State<HomePage> {
     required Color iconColor,
     required VoidCallback onTap,
   }) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final iconCircleSize = screenWidth * 0.14;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -684,8 +702,8 @@ class _HomePageState extends State<HomePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 60,
-              height: 60,
+              width: iconCircleSize.clamp(48, 60),
+              height: iconCircleSize.clamp(48, 60),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 color: Colors.white,
@@ -717,13 +735,146 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+ // The main container widget for this section
+  Widget _buildAvailableBeanSection() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 15),
+      child: ListenableBuilder(
+        listenable: InventoryService.instance,
+        builder: (context, _) {
+          final inv = InventoryService.instance;
+          return BeanMetricsSection(
+            goodWeight: inv.availableGoodWeightKg.toStringAsFixed(1),
+            badWeight: inv.availableLowWeightKg.toStringAsFixed(1),
+            goodHistoryValue: inv.goodHistoryValue,
+            goodHistoryDesc: inv.goodHistoryDesc,
+            badHistoryValue: inv.lowHistoryValue,
+            badHistoryDesc: inv.lowHistoryDesc,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMetricCard({
+    required String title,
+    required String valueText,
+    required String unitText,
+    required String historyValue,
+    required String historyDescription,
+    required Color historyValueColor,
+    required Color accentColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // IntrinsicHeight makes the Row children (the bar and the column)
+          // the same height as the tallest child (the text column)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment:
+                  CrossAxisAlignment.stretch, // 👈 Important: fills height
+              children: [
+                // 1. Accent Bar
+                Container(
+                  width: 4, // Slimmer bar to match the image
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // 2. Text Column
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment
+                        .center, // Centers text relative to bar
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400),
+                      ),
+                      const SizedBox(
+                          height: 2), // Tiny gap between label and weight
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              valueText,
+                              style: const TextStyle(
+                                  fontSize: 24, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(unitText,
+                                style: const TextStyle(
+                                    fontSize: 16, color: Colors.black)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // 👈 GAP ADJUSTMENT: Change this value to make the gap bigger or smaller
+          const SizedBox(height: 10),
+
+          Padding(
+            padding:
+                const EdgeInsets.only(left: 16), // Aligns with the text above
+            child: RichText(
+              text: TextSpan(
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                children: [
+                  TextSpan(
+                    text: historyValue,
+                    style: TextStyle(color: historyValueColor),
+                  ),
+                  TextSpan(
+                    text: historyDescription,
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // --- SECTION: Sales Graph ---
   Widget _buildSalesContainer() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
       child: Container(
         width: double.infinity,
-        height: 250,
+        height: 280,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(15),
@@ -745,110 +896,252 @@ class _HomePageState extends State<HomePage> {
   Widget _buildEstimateAndStats() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
-      child: Row(
-        // Align to top so if one is taller, the other stays at the top
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _buildEstimateCard()),
-          const SizedBox(width: 10),
-          Expanded(child: _buildSortingCard()),
+
+          // 2. The Calculator Card takes full width below it
+          _buildEstimateCard(),
+
+          const SizedBox(height: 16),
+          // 1. The Graph takes full width
+          _buildSortingCard(),
+          const SizedBox(height: 16),
         ],
       ),
     );
   }
 
   // Calculator Widget
+  // Upgraded Full-Width Calculator Widget
   Widget _buildEstimateCard() {
+    const Color activeGoodColor = Color(0xFFD9A780);
+    const Color activeBadColor = Color(0xFF573826);
+
     return Container(
-      height: 200,
+      width: double.infinity,
       decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(8)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("estimate_price".tr(),
-                style: const TextStyle(
-                    color: Color(0xFF737373),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500)),
-            const SizedBox(height: 10),
+            // HEADER TITLE
+            Text(
+              "Calculate Price",
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF737373),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 1. Quality Choice Selection (Comfortable Tap Targets!)
             Row(
               children: [
-                // Expanded ensures the label wraps instead of pushing the price off
                 Expanded(
-                  child: Text("market_price_label".tr(),
-                      style: const TextStyle(
-                          fontSize: 12,
-                          color: Color.fromARGB(221, 29, 29, 29))),
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _calculatorSelectedQuality = 'Good';
+                        _calculatePrice();
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 12), // Spacious tap depth
+                      decoration: BoxDecoration(
+                        color: _calculatorSelectedQuality == 'Good'
+                            ? activeGoodColor
+                            : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Text(
+                          "High Grade",
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: _calculatorSelectedQuality == 'Good'
+                                ? Colors.white
+                                : Color(0xFF737373),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  "$_marketPrice/kg",
-                  style: const TextStyle(
-                      fontSize: 13, color: Color.fromARGB(221, 29, 29, 29)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _calculatorSelectedQuality = 'Bad';
+                        _calculatePrice();
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 12), // Spacious tap depth
+                      decoration: BoxDecoration(
+                        color: _calculatorSelectedQuality == 'Bad'
+                            ? activeBadColor
+                            : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Text(
+                          "Low Grade",
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: _calculatorSelectedQuality == 'Bad'
+                                ? Colors.white
+                                : Color(0xFF737373),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 12),
+
+            // 2. Active Market Price Information Badge
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "market_price_label".tr(),
+                  style: const TextStyle(fontSize: 13, color: Colors.black54),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    _calculatorSelectedQuality == 'Good'
+                        ? "₱$_marketPrice / kg"
+                        : "₱$_badMarketPrice / kg",
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF573826)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 3. Clean Text Form Input Field
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
               decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey, width: 1),
-                  borderRadius: BorderRadius.circular(8)),
+                color: Colors.grey.shade50,
+                border: Border.all(color: Colors.grey.shade200, width: 1),
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _kiloControllerHome,
-                      keyboardType: TextInputType.number,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d*\.?\d*')),
+                      ],
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w500),
                       decoration: const InputDecoration(
                         hintText: "0",
-                        hintStyle: TextStyle(color: Colors.grey),
+                        hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
                         border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(vertical: 8),
                       ),
                     ),
                   ),
-                  const Text("kg",
-                      style: TextStyle(
-                          color: Colors.black54, fontWeight: FontWeight.w500)),
+                  const Text(
+                    "Kg",
+                    style: TextStyle(
+                        color: Colors.black45,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 14),
+
+            // 4. Premium Grand Total Calculation Display Box
             Container(
               width: double.infinity,
-              height: 50,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: const Color(0xFFF4FBF7), // Subtle minty green match
+                border: Border.all(color: const Color(0xFFE2F5EC)),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.grey.shade400, width: 1),
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(
+                  Expanded(
                     child: Text(
-                      _estimatedPrice == 0
-                          ? "0"
-                          : _estimatedPrice.toStringAsFixed(2),
-                      style: TextStyle(
-                        color:
-                            _estimatedPrice == 0 ? Colors.grey : Colors.black,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                      "estimated_price".tr(),
+                      style: const TextStyle(
+                        color: Color(0xFF347A5C),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  const Text("PHP",
-                      style: TextStyle(
-                          color: Colors.black54, fontWeight: FontWeight.bold)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _estimatedPrice.toStringAsFixed(2),
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF19B27A),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Text(
+                              "PHP",
+                              style: TextStyle(
+                                color: Colors.black54,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -859,11 +1152,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   // Sorting Graph Widget
+  // NEW UPDATED CODE WITH NEW COMPONENT HOOK
   Widget _buildSortingCard() {
-    return SizedBox(
+    return Container(
+      width: double.infinity,
       height:
-          200, // <--- KEEP THIS. The graph needs a fixed height to avoid crashing.
-      child: HomeSortingGraphWidget(sessions: _sortingService.sessions),
+          280, // Increased slightly to give the new fl_chart tooltips and side titles breathing room
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      // padding: const EdgeInsets.all(12),
+      child: SortingGraphWidget(sessions: _sortingService.sessions),
     );
   }
 

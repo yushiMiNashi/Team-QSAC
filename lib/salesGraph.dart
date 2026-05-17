@@ -14,15 +14,38 @@ class SalesGraphWidget extends StatelessWidget {
   });
 
   // ---------------------------------------------------------
-  // 1. HELPER FUNCTIONS (DATA LOGIC)
+  // 1. DATA GROUPING LOGIC FOR STACKED ENTRIES
   // ---------------------------------------------------------
 
-  /// Calculates the difference in total sales between the latest two months
+  // Custom container class to merge records of the same date
+  Map<String, _DailyStackedData> _aggregateSalesByDate(
+      List<Map<String, String>> rawSales) {
+    final Map<String, _DailyStackedData> map = {};
+
+    for (var sale in rawSales) {
+      final String? dateStr = sale['date'];
+      if (dateStr == null) continue;
+
+      final double price = double.tryParse(sale['price'] ?? '0') ?? 0;
+      final String quality = (sale['quality'] ?? 'Good').toLowerCase();
+
+      // Ensure we have a bucket initialized for this calendar day
+      if (!map.containsKey(dateStr)) {
+        map[dateStr] = _DailyStackedData(dateString: dateStr);
+      }
+
+      if (quality.contains('bad') || quality.contains('low')) {
+        map[dateStr]!.badSales += price;
+      } else {
+        map[dateStr]!.goodSales += price;
+      }
+    }
+    return map;
+  }
+
   double _getMonthlyChange(List<Map<String, String>> filteredSales) {
     if (filteredSales.isEmpty) return 0;
-
     final grouped = _groupSalesByMonthYear(filteredSales);
-    // Need at least 2 months to compare
     if (grouped.length < 2) return 0;
 
     final latestMonth = grouped.keys.first;
@@ -39,11 +62,9 @@ class SalesGraphWidget extends StatelessWidget {
     return latestTotal - previousTotal;
   }
 
-  /// Groups raw sales data into "Month Year" buckets
   Map<String, List<Map<String, String>>> _groupSalesByMonthYear(
       List<Map<String, String>> salesList) {
     final Map<String, List<Map<String, String>>> grouped = {};
-
     for (var sale in salesList) {
       try {
         final date = DateTime.parse(sale['date']!);
@@ -52,15 +73,12 @@ class SalesGraphWidget extends StatelessWidget {
         grouped[key]!.add(sale);
       } catch (_) {}
     }
-
-    // Sort keys so the latest month is first
     final sortedKeys = grouped.keys.toList()
       ..sort((a, b) {
         final dateA = DateFormat('MMMM yyyy').parse(a);
         final dateB = DateFormat('MMMM yyyy').parse(b);
         return dateB.compareTo(dateA);
       });
-
     return {for (var k in sortedKeys) k: grouped[k]!};
   }
 
@@ -70,45 +88,38 @@ class SalesGraphWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // --- A. Data Preparation ---
+    // 1. Group records sharing matching calendar dates together
+    final aggregatedMap = _aggregateSalesByDate(salesList);
 
-    // Sort all sales by date (Oldest -> Newest) for the graph X-axis
-    final sortedSales = List<Map<String, String>>.from(salesList)
-      ..sort((a, b) =>
-          DateTime.parse(a['date']!).compareTo(DateTime.parse(b['date']!)));
+    // 2. Sort the unique dates chronologically (Oldest -> Newest)
+    final sortedDates = aggregatedMap.keys.toList()
+      ..sort((a, b) => DateTime.parse(a).compareTo(DateTime.parse(b)));
 
-    // Take only the last 7 entries for display
-    final latestSales = sortedSales.length > 7
-        ? sortedSales.sublist(sortedSales.length - 7)
-        : sortedSales;
+    // 3. Keep only the last 7 unique days for chart space limits
+    final chartDays = sortedDates.length > 7
+        ? sortedDates.sublist(sortedDates.length - 7)
+        : sortedDates;
 
-    // Calculate Change Indicators
     final double changeAmount = _getMonthlyChange(salesList);
     final bool isIncrease = changeAmount >= 0;
 
-    // --- B. Dynamic Scale Calculation ---
-
-    // 1. Find highest price in the visible dataset
+    // 4. Calculate responsive dynamic height limits using combined totals
     double maxDataValue = 0;
-    for (var sale in latestSales) {
-      double price = double.tryParse(sale['price'] ?? '0') ?? 0;
-      if (price > maxDataValue) {
-        maxDataValue = price;
+    for (var dateKey in chartDays) {
+      final dayData = aggregatedMap[dateKey]!;
+      if (dayData.totalCombined > maxDataValue) {
+        maxDataValue = dayData.totalCombined;
       }
     }
 
-    // 2. Set Max Y with 20% buffer (or default to widget.maxY)
     double dynamicMaxY = maxDataValue > 0 ? maxDataValue * 1.2 : maxY;
-
-    // 3. Set Interval (Targeting ~5 grid lines)
     double dynamicInterval = dynamicMaxY / 5;
     if (dynamicInterval == 0) dynamicInterval = 1000;
 
-    // --- C. Widget Structure ---
-
     return Container(
       width: double.infinity,
-      height: 250,
+      height:
+          280, // Extended height slightly to accommodate the bottom color key
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(8),
@@ -117,7 +128,7 @@ class SalesGraphWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row (Title + Percentage Badge)
+          // Header Summary Row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -132,8 +143,8 @@ class SalesGraphWidget extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: isIncrease
-                      ? const Color(0xFFCAF4E4) // Green bg
-                      : const Color(0xFFF4CACA), // Red bg
+                      ? const Color(0xFFCAF4E4)
+                      : const Color(0xFFF4CACA),
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Row(
@@ -167,15 +178,13 @@ class SalesGraphWidget extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // Bar Chart
+          // Main Stacked Chart Container
           Expanded(
             child: BarChart(
               BarChartData(
                 alignment: BarChartAlignment.spaceAround,
                 maxY: dynamicMaxY,
                 minY: 0,
-
-                // Grid Lines
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
@@ -183,10 +192,7 @@ class SalesGraphWidget extends StatelessWidget {
                   getDrawingHorizontalLine: (value) =>
                       FlLine(color: Colors.grey[300], strokeWidth: 1),
                 ),
-
-                // Axis Titles
                 titlesData: FlTitlesData(
-                  // Left Axis (Prices)
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
@@ -198,19 +204,17 @@ class SalesGraphWidget extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Bottom Axis (Dates)
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
                       getTitlesWidget: (value, _) {
-                        if (value.toInt() >= 0 &&
-                            value.toInt() < latestSales.length) {
-                          final sale = latestSales[value.toInt()];
-                          final isLatest =
-                              value.toInt() == latestSales.length - 1;
+                        int index = value.toInt();
+                        if (index >= 0 && index < chartDays.length) {
+                          final dateString = chartDays[index];
+                          final isLatest = index == chartDays.length - 1;
                           return Text(
                             DateFormat('MM/dd')
-                                .format(DateTime.parse(sale['date']!)),
+                                .format(DateTime.parse(dateString)),
                             style: TextStyle(
                               color: isLatest ? Colors.black : Colors.grey,
                               fontWeight: isLatest
@@ -224,14 +228,11 @@ class SalesGraphWidget extends StatelessWidget {
                       },
                     ),
                   ),
-                  // Hide Top/Right
                   topTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false)),
                   rightTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false)),
                 ),
-
-                // Borders
                 borderData: FlBorderData(
                   show: true,
                   border: Border(
@@ -241,41 +242,57 @@ class SalesGraphWidget extends StatelessWidget {
                     bottom: BorderSide(color: Colors.grey[400]!, width: 1.5),
                   ),
                 ),
-
-                // Tooltips
                 barTouchData: BarTouchData(
                   enabled: true,
                   touchTooltipData: BarTouchTooltipData(
                     getTooltipColor: (group) => const Color(0xFF86543C),
-                    getTooltipItem: (group, groupIndex, rod, rodIndex) =>
-                        BarTooltipItem(
-                      NumberFormat.currency(symbol: '₱', decimalDigits: 0)
-                          .format(rod.toY),
-                      const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold),
-                    ),
+                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                      final dayData = aggregatedMap[chartDays[groupIndex]]!;
+                      return BarTooltipItem(
+                        "Total: ₱${dayData.totalCombined.toStringAsFixed(0)}\n"
+                        "High: ₱${dayData.goodSales.toStringAsFixed(0)}\n"
+                        "Low: ₱${dayData.badSales.toStringAsFixed(0)}",
+                        const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11),
+                      );
+                    },
                   ),
                 ),
 
-                // The Actual Bars
-                barGroups: List.generate(latestSales.length, (index) {
-                  final sale = latestSales[index];
-                  final price = double.tryParse(sale['price'] ?? '0') ?? 0;
-                  final isLatest = index == latestSales.length - 1;
+                // GENERATING TRUE STACKED BARS HERE
+                barGroups: List.generate(chartDays.length, (index) {
+                  final String dateKey = chartDays[index];
+                  final _DailyStackedData dayData = aggregatedMap[dateKey]!;
 
                   return BarChartGroupData(
                     x: index,
                     barRods: [
                       BarChartRodData(
-                        toY: price > dynamicMaxY ? dynamicMaxY : price,
-                        color: isLatest
-                            ? const Color(0xFF573826) // Dark for latest
-                            : const Color(0xFFC9B7AB), // Light for others
-                        width: 33,
+                        toY: dayData.totalCombined > dynamicMaxY
+                            ? dynamicMaxY
+                            : dayData.totalCombined,
+                        width: 30,
                         borderRadius: const BorderRadius.only(
                           topLeft: Radius.circular(5),
                           topRight: Radius.circular(5),
                         ),
+                        // Using uniform colors across all bars
+                        rodStackItems: [
+                          // 1. Draw Bad Beans first (at the bottom) starting from 0
+                          BarChartRodStackItem(
+                            0,
+                            dayData.badSales,
+                            const Color(0xFF573826), // Bad Beans color
+                          ),
+                          // 2. Draw Good Beans on top of Bad Beans
+                          BarChartRodStackItem(
+                            dayData.badSales,
+                            dayData.totalCombined,
+                            const Color(0xFFD9A780), // Good Beans color
+                          ),
+                        ],
                       ),
                     ],
                   );
@@ -283,8 +300,55 @@ class SalesGraphWidget extends StatelessWidget {
               ),
             ),
           ),
+
+          const SizedBox(height: 5),
+
+          // Color Label Legend
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _buildLegendItem("High Grade", const Color(0xFFD9A780)),
+              const SizedBox(width: 24),
+              _buildLegendItem("Low Grade", const Color(0xFF573826)),
+            ],
+          ),
         ],
       ),
     );
   }
+
+  Widget _buildLegendItem(String label, Color color) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF737373),
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// Simple logic state helper to keep track of combined totals per day
+class _DailyStackedData {
+  final String dateString;
+  double goodSales = 0;
+  double badSales = 0;
+
+  _DailyStackedData({required this.dateString});
+
+  double get totalCombined => goodSales + badSales;
 }

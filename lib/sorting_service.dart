@@ -5,12 +5,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'dart:convert';
+import 'inventory_service.dart';
 
 // ======================================================
 // 1. DATA MODEL CLASS (Unchanged Structure)
 // ======================================================
 
 class SortingSession {
+
+double get estimatedGoodValue =>
+      (currentGoodWeight / 1000.0) * priceGoodAtSession;
+
+  double get estimatedLowValue =>
+      (currentLowWeight / 1000.0) * priceBadAtSession;
+
+  // Kept for backward compatibility with total calculations
+  double get estimatedTotalValue => estimatedGoodValue + estimatedLowValue;
 
   Map<String, dynamic> toJson() {
     return {
@@ -24,6 +34,8 @@ class SortingSession {
       'weight_good_total': currentGoodWeight,
       'weight_bad_total': currentLowWeight,
       'price_at_session': marketPriceAtTimeOfSorting,
+      'price_good_at_session': priceGoodAtSession, // Added
+      'price_bad_at_session': priceBadAtSession,
     };
   }
 
@@ -42,9 +54,10 @@ class SortingSession {
   final double targetLowWeight;
   final double marketPriceAtTimeOfSorting;
   final String _cacheKey = 'cached_sorting_sessions';
-  // Convert grams to kg by dividing by 1000
-  double get estimatedTotalValue =>
-      (currentGoodWeight / 1000.0) * marketPriceAtTimeOfSorting;
+
+  // ADD THESE TWO NEW FIELDS
+  final double priceGoodAtSession;
+  final double priceBadAtSession;
 
   // These stay for UI compatibility
   int currentGoodCount;
@@ -64,6 +77,8 @@ class SortingSession {
     required this.targetGoodWeight,
     required this.targetLowWeight,
     required this.marketPriceAtTimeOfSorting,
+    required this.priceGoodAtSession, // Added
+    required this.priceBadAtSession, // Added
     this.isInProcess = false,
     this.currentGoodCount = 0,
     this.currentLowCount = 0,
@@ -75,6 +90,8 @@ class SortingSession {
     // Helper to parse weights safely
     double parseWeight(dynamic value) =>
         double.tryParse(value?.toString() ?? '0.0') ?? 0.0;
+
+    final double baseBackupPrice = (json['price_at_session'] ?? 0.0).toDouble();
 
     return SortingSession(
       id: json['id'] as int,
@@ -97,6 +114,14 @@ class SortingSession {
 
       // --- Metadata ---
       marketPriceAtTimeOfSorting: (json['price_at_session'] ?? 0.0).toDouble(),
+
+      priceGoodAtSession: json['price_good_at_session'] != null
+          ? (json['price_good_at_session'] as num).toDouble()
+          : baseBackupPrice,
+      priceBadAtSession: json['price_bad_at_session'] != null
+          ? (json['price_bad_at_session'] as num).toDouble()
+          : baseBackupPrice,
+
       isInProcess: json['status'] == 'sorting',
     );
   }
@@ -111,6 +136,8 @@ class SortingService with ChangeNotifier {
   static final SortingService instance = SortingService._();
   final supabase = Supabase.instance.client;
   String? _lastStatus;
+
+  final Set<String> _loggedBatchRefs = {};
 
   static const String _cacheKey = 'cached_sorting_sessions';
 
@@ -154,23 +181,33 @@ class SortingService with ChangeNotifier {
     }
   }
 
-  Future<void> updateMarketPrice(double newPrice) async {
+  Future<void> updateMarketPrices(double goodPrice, double badPrice) async {
+    final supabase = Supabase.instance.client;
     try {
       final prefs = await SharedPreferences.getInstance();
       final deviceId = prefs.getString('connected_device_id');
 
+      print("DEBUG: Retreived Device ID from storage: '$deviceId'");
+
       if (deviceId == null) {
+        print("DEBUG ERROR: Cannot sync because deviceId is null!");
         throw Exception("No device connected");
       }
 
-      await supabase.from('market_prices').insert({
-        'device_id': deviceId,
-        'price_per_kg': newPrice,
-      });
+      print(
+          "DEBUG: Sending payload to Supabase: price_good=$goodPrice, price_bad=$badPrice");
 
-      print("Market price updated in Supabase: $newPrice");
+      // Attempting the cloud insert row transaction
+      final response = await supabase.from('market_prices').insert({
+        'device_id': deviceId,
+        'price_good': goodPrice,
+        'price_bad': badPrice,
+      }).select(); // .select() forces Supabase to return the newly created row data
+
+      print(
+          "DEBUG SUCCESS: New row created successfully! Data returned: $response");
     } catch (e) {
-      print("Error updating market price: $e");
+      print("DEBUG ERROR: Exception caught in updateMarketPrices: $e");
       rethrow;
     }
   }
@@ -206,23 +243,54 @@ class SortingService with ChangeNotifier {
   // --- THE FIXED DELETE METHOD ---
   Future<void> deleteSession(int internalId) async {
     try {
-      // 1. Delete from the Cloud (Supabase)
+      final sessionIndex = sessions.indexWhere((s) => s.id == internalId);
+      if (sessionIndex == -1) {
+        print("❌ Session $internalId not found in local list!");
+        return;
+      }
+      final session = sessions[sessionIndex];
+      final String batchRef = 'batch_$internalId';
+
+      print("🗑️ Deleting session $internalId...");
       await supabase.from('batch_weights').delete().eq('id', internalId);
+      print("✅ Deleted from Supabase");
 
-      print("Main log $internalId and all linked images deleted via Cascade.");
+      final existing = await supabase
+          .from('bean_inventory_logs')
+          .select('id')
+          .eq('reference_id', batchRef)
+          .limit(1)
+          .maybeSingle();
+      print("🔍 Inventory log exists: ${existing != null}");
 
-      // 2. Remove from the local memory list
+      if (existing != null) {
+        if (session.currentGoodWeight > 0) {
+          await InventoryService.instance.addInventoryLog(
+            grade: 'good',
+            weightChange: -(session.currentGoodWeight / 1000.0),
+            actionType: 'sorting_reversal',
+            referenceId: 'reversal_$batchRef',
+          );
+        }
+        if (session.currentLowWeight > 0) {
+          await InventoryService.instance.addInventoryLog(
+            grade: 'low',
+            weightChange: -(session.currentLowWeight / 1000.0),
+            actionType: 'sorting_reversal',
+            referenceId: 'reversal_$batchRef',
+          );
+        }
+      }
+
       sessions.removeWhere((s) => s.id == internalId);
-
-      // 3. IMPORTANT: Update the local storage cache immediately
-      // This prevents the data from "reappearing" when you reload the page.
+      print("✅ Removed from local list. Count: ${sessions.length}");
       await _saveToCache();
-
-      // 4. Update the UI
       notifyListeners();
-    } catch (e) {
-      print("Delete failed! Error: $e");
-      init(); // If error, reload to stay in sync
+      print("✅ notifyListeners called");
+    } catch (e, stackTrace) {
+      print("❌ Delete failed! Error: $e");
+      print("📋 Stack: $stackTrace");
+      // ❌ Removed init() — it was restoring deleted data!
     }
   }
 
@@ -263,27 +331,23 @@ class SortingService with ChangeNotifier {
         .stream(primaryKey: ['id'])
         .eq('device_id', deviceId)
         .order('created_at', ascending: false)
-        .listen((List<Map<String, dynamic>> data) {
+        .listen((List<Map<String, dynamic>> data) async {
+
+          
           if (data.isEmpty) return;
 
           final newestBatch = data.first;
           final String currentStatus = newestBatch['status'];
 
-          // Compare with the previous status to avoid duplicate notifications
+          // Status change notifications
           if (_lastStatus != null && currentStatus != _lastStatus) {
             if (currentStatus == 'sorting') {
               _sendLocalNotification(
-                  "notif_started_title".tr(), // "Sorting Started! 📣"
-                  "notif_started_body".tr(), // "Beans are now sorting..."
-                  false);
+                  "notif_started_title".tr(), "notif_started_body".tr(), false);
             } else if (currentStatus == 'completed') {
-              _sendLocalNotification(
-                  "notif_complete_title".tr(), // "Sorting Complete! 🎉"
-                  "notif_complete_body".tr(), // "Bean sorting is finished..."
-                  true);
-            }
-            // --- ADD THIS NEW BLOCK ---
-            else if (currentStatus == 'synced') {
+              _sendLocalNotification("notif_complete_title".tr(),
+                  "notif_complete_body".tr(), true);
+            } else if (currentStatus == 'synced') {
               NotificationService.instance.showSortingFinishedNotification(
                 title: "notif_sync_title".tr(),
                 body: "notif_sync_body".tr(),
@@ -292,19 +356,17 @@ class SortingService with ChangeNotifier {
           }
           _lastStatus = currentStatus;
 
+          // Sync sessions list
           for (var row in data) {
             final int remoteId = row['id'] as int;
             final index = sessions.indexWhere((s) => s.id == remoteId);
 
             if (index != -1) {
               final updatedSession = SortingSession.fromSupabase(row);
-
-              // If it's NOT actively sorting, use the counts from the DB
               if (row['status'] != 'sorting') {
                 updatedSession.currentGoodCount = row['good_count'] ?? 0;
                 updatedSession.currentLowCount = row['bad_count'] ?? 0;
               } else {
-                // While sorting, keep using the live stream values from cacao_images
                 updatedSession.currentGoodCount =
                     sessions[index].currentGoodCount;
                 updatedSession.currentLowCount =
@@ -315,18 +377,62 @@ class SortingService with ChangeNotifier {
               sessions.add(SortingSession.fromSupabase(row));
             }
           }
-          notifyListeners(); // This is what updates your UI card immediately
+          notifyListeners();
 
-          // 4. Handles 'sorting' status logic for the active counter
+          // Handle active sorting counter or completed inventory log
           final newestRow = data.first;
           if (newestRow['status'] == 'sorting') {
             listenToActiveCounts(newestRow['id'].toString());
           } else if (newestRow['status'] == 'completed') {
             _summarySubscription?.cancel();
             _summarySubscription = null;
+
+            final String batchRef = 'batch_${newestBatch['id']}';
+
+            // ✅ Skip entirely if already logged in this app session
+            if (!_loggedBatchRefs.contains(batchRef)) {
+              final double goodKg = (double.tryParse(
+                          newestBatch['weight_good_total']?.toString() ??
+                              '0') ??
+                      0.0) /
+                  1000.0;
+              final double lowKg = (double.tryParse(
+                          newestBatch['weight_bad_total']?.toString() ?? '0') ??
+                      0.0) /
+                  1000.0;
+
+              // ✅ Still check DB for cross-session safety (app restarts, etc.)
+              final existing = await supabase
+                  .from('bean_inventory_logs')
+                  .select('id')
+                  .eq('reference_id', batchRef)
+                  .limit(1)
+                  .maybeSingle();
+
+              if (existing == null) {
+                if (goodKg > 0) {
+                  await InventoryService.instance.addInventoryLog(
+                    grade: 'good',
+                    weightChange: goodKg,
+                    actionType: 'sorting_addition',
+                    referenceId: batchRef,
+                  );
+                }
+                if (lowKg > 0) {
+                  await InventoryService.instance.addInventoryLog(
+                    grade: 'low',
+                    weightChange: lowKg,
+                    actionType: 'sorting_addition',
+                    referenceId: batchRef,
+                  );
+                }
+              }
+
+              // ✅ Mark as logged regardless (even if DB already had it)
+              _loggedBatchRefs.add(batchRef);
+            }
           }
 
-          // notifyListeners();
           _saveToCache();
         });
   }

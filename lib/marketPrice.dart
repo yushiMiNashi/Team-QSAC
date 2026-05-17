@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'sorting_service.dart'; // <--- Add this line
+import 'sorting_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MarketPricePage extends StatefulWidget {
@@ -21,12 +21,13 @@ class MarketPricePage extends StatefulWidget {
 
 class _MarketPricePageState extends State<MarketPricePage> {
   // ---------------------------------------------------------
-  // 1. STATE VARIABLES
+  // 1. STATE VARIABLES (Split into Good & Bad)
   // ---------------------------------------------------------
-  final TextEditingController _controller = TextEditingController();
+  final TextEditingController _goodController = TextEditingController();
+  final TextEditingController _badController = TextEditingController();
   String? _errorText;
   bool _showSuccess = false;
-  bool _isSaving = false; // NEW: Track database status
+  bool _isSaving = false;
 
   // ---------------------------------------------------------
   // 2. LIFECYCLE METHODS
@@ -34,34 +35,45 @@ class _MarketPricePageState extends State<MarketPricePage> {
   @override
   void initState() {
     super.initState();
-    _controller.text = widget.initialPrice;
+    _goodController.text = widget.initialPrice;
+    _badController.text = "0";
+    _loadSavedPrices(); // Auto-load existing saved prices from storage
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _goodController.dispose();
+    _badController.dispose();
     super.dispose();
+  }
+
+  // Helper method to look up locally saved entries on load
+  Future<void> _loadSavedPrices() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      String? savedGood = prefs.getString('market_price_good');
+      String? savedBad = prefs.getString('market_price_bad');
+      if (savedGood != null) _goodController.text = savedGood;
+      if (savedBad != null) _badController.text = savedBad;
+    });
   }
 
   // ---------------------------------------------------------
   // 3. LOGIC
   // ---------------------------------------------------------
-
-  // ---------------------------------------------------------
-  // 3. LOGIC (Merged & Improved)
-  // ---------------------------------------------------------
-
   Future<void> _handleSave() async {
-    String value = _controller.text.trim();
+    String goodValue = _goodController.text.trim();
+    String badValue = _badController.text.trim();
 
     // 1. Validation
-    if (value.isEmpty) {
-      setState(() => _errorText = "please_enter_price".tr());
+    if (goodValue.isEmpty || badValue.isEmpty) {
+      setState(() => _errorText = "Please enter prices for both categories.");
       return;
     }
 
-    double? price = double.tryParse(value);
-    if (price == null) {
+    double? goodPrice = double.tryParse(goodValue);
+    double? badPrice = double.tryParse(badValue);
+    if (goodPrice == null || badPrice == null) {
       setState(() => _errorText = "error_invalid_number".tr());
       return;
     }
@@ -73,45 +85,27 @@ class _MarketPricePageState extends State<MarketPricePage> {
     });
 
     try {
-      // 3. STEP A: SAVE LOCALLY (Immediate - works even if offline)
-      // This is our safety net so the AddSalesDialog always has a value.
+      // 3. STEP A: SAVE LOCALLY (SharedPreferences)
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('market_price', value);
+      await prefs.setString('market_price_good', goodValue);
+      await prefs.setString('market_price_bad', badValue);
 
-      // 4. STEP B: SAVE TO CLOUD (Supabase)
-      // We try to update the master record and the history simultaneously.
-      final supabase = Supabase.instance.client;
-
-      await Future.wait([
-        // Update the master settings row (ID: 1)
-        supabase
-            .from('admin_settings')
-            .update({'market_price': price}).eq('id', 1),
-        // Update the history/logging via your service
-        SortingService.instance.updateMarketPrice(price),
-      ]);
+      // 4. STEP B: SAVE TO CLOUD (Supabase via SortingService)
+      // Calls our new custom dual-pricing method
+      await SortingService.instance.updateMarketPrices(goodPrice, badPrice);
 
       // 5. Success Notifications
-      widget.onPriceChanged(value);
+      widget.onPriceChanged(
+          goodValue); // Safe fallback callback for parent text state
       _showSuccessMessage();
       FocusScope.of(context).unfocus();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Price synced to cloud!")),
+        const SnackBar(content: Text("Prices synced to cloud!")),
       );
     } catch (e) {
-      // 6. Offline / Error Fallback
-      // If the cloud fails, the local price is ALREADY saved in Step 3.
-      // ScaffoldMessenger.of(context).showSnackBar(
-      //   SnackBar(
-      //     content:
-      //         Text("saved_locally_offline".tr()), // "Saved locally (Offline)"
-      //     backgroundColor: Colors.orange,
-      //   ),
-      // );
-
-      // We still update the UI parent because the local value changed
-      widget.onPriceChanged(value);
+      // Offline / Error Fallback
+      widget.onPriceChanged(goodValue);
       _showSuccessMessage();
     } finally {
       if (mounted) {
@@ -134,13 +128,9 @@ class _MarketPricePageState extends State<MarketPricePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFe9e7e8),
-
-      // --- AppBar ---
-      // --- AppBar ---
       appBar: AppBar(
         backgroundColor: const Color(0xFF3f2e26),
         elevation: 0,
-        // Using leading for the back button is cleaner than a Stack
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 22),
           onPressed: () => Navigator.pop(context),
@@ -151,8 +141,6 @@ class _MarketPricePageState extends State<MarketPricePage> {
         ),
         centerTitle: true,
       ),
-
-      // --- Body ---
       body: Padding(
         padding: const EdgeInsets.all(15),
         child: Column(
@@ -160,18 +148,15 @@ class _MarketPricePageState extends State<MarketPricePage> {
           children: [
             const SizedBox(height: 10),
 
-            // Label
+            // --- GOOD QUALITY PRICE INPUT ---
             Text(
-              "change_market_price".tr(),
+              "High Grade Beans Price",
               style: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 15,
                   color: Colors.black54,
-                  fontWeight: FontWeight.w400),
+                  fontWeight: FontWeight.w500),
             ),
-
             const SizedBox(height: 5),
-
-            // Input Field Container
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -179,6 +164,10 @@ class _MarketPricePageState extends State<MarketPricePage> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: const Color(0xFFD9A57E),
+                  width: 1.5,
+                ),
               ),
               child: Row(
                 children: [
@@ -186,13 +175,12 @@ class _MarketPricePageState extends State<MarketPricePage> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: TextField(
-                        controller: _controller,
+                        controller: _goodController,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,1}\.?\d{0,5}'),
-                          ),
+                              RegExp(r'^\d*\.?\d*')),
                         ],
                         decoration: const InputDecoration(
                           border: InputBorder.none,
@@ -203,38 +191,83 @@ class _MarketPricePageState extends State<MarketPricePage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // Keeping hardcoded PHP/kg as requested before,
-                  // or change to translation if needed.
-                  const Text(
-                    "PHP/kg",
-                    style: TextStyle(fontSize: 16, color: Colors.black54),
-                  ),
+                  const Text("PHP/kg",
+                      style: TextStyle(fontSize: 16, color: Colors.black54)),
                 ],
               ),
             ),
 
-            // Error Message
+            const SizedBox(height: 15),
+
+            // --- BAD QUALITY PRICE INPUT ---
+            Text(
+              "Low Grade Beans Price",
+              style: const TextStyle(
+                  fontSize: 15,
+                  color: Colors.black54,
+                  fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 5),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              height: 60,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: const Color(0xFF3f2e26),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: TextField(
+                        controller: _badController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d*')),
+                        ],
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          hintText: "0",
+                          hintStyle: TextStyle(color: Colors.grey),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text("PHP/kg",
+                      style: TextStyle(fontSize: 16, color: Colors.black54)),
+                ],
+              ),
+            ),
+
+            // Error Message Display
             if (_errorText != null)
               Padding(
-                padding: const EdgeInsets.only(top: 5, left: 5),
+                padding: const EdgeInsets.only(top: 8, left: 5),
                 child: Text(
                   _errorText!,
                   style: const TextStyle(color: Colors.red, fontSize: 12),
                 ),
               ),
 
-            const SizedBox(height: 10),
+            const SizedBox(height: 20),
 
             // Save Button
-            // Save Button
             GestureDetector(
-              onTap: _isSaving ? null : _handleSave, // Disable tap while saving
+              onTap: _isSaving ? null : _handleSave,
               child: Container(
                 width: double.infinity,
                 alignment: Alignment.center,
                 height: 45,
                 decoration: BoxDecoration(
-                  // Use _isSaving here to change the color
                   color: _isSaving ? Colors.grey : const Color(0xFFC9B7AB),
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -257,7 +290,7 @@ class _MarketPricePageState extends State<MarketPricePage> {
               ),
             ),
 
-            // Success Animation
+            // Success Notification Slide Animation
             AnimatedSlide(
               duration: const Duration(milliseconds: 400),
               offset: _showSuccess ? Offset.zero : const Offset(0, -0.5),
@@ -272,10 +305,9 @@ class _MarketPricePageState extends State<MarketPricePage> {
                     child: Text(
                       "price_updated".tr(),
                       style: const TextStyle(
-                        color: Colors.grey,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                      ),
+                          color: Colors.grey,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400),
                     ),
                   ),
                 ),
