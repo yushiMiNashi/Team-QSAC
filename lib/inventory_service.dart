@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class InventoryService extends ChangeNotifier {
   static final InventoryService instance = InventoryService._internal();
@@ -51,6 +52,7 @@ class InventoryService extends ChangeNotifier {
       _availableLowWeightKg = lowSum;
 
       // 2. Fetch latest history tags for 'good' grade
+      // 2. Fetch latest history tags for 'good' grade
       final lastGood = await _supabase
           .from('bean_inventory_logs')
           .select()
@@ -62,8 +64,9 @@ class InventoryService extends ChangeNotifier {
       if (lastGood != null) {
         final weight = (lastGood['weight_change'] as num).toDouble();
         _goodHistoryValue = _formatWeightHistory(weight);
+        // ✅ UPDATED: Pass weight parameter here
         _goodHistoryDesc = _formatTimeDescription(
-            lastGood['created_at'], lastGood['action_type']);
+            lastGood['created_at'], lastGood['action_type'], weight);
       }
 
       // 3. Fetch latest history tags for 'low' grade
@@ -78,8 +81,9 @@ class InventoryService extends ChangeNotifier {
       if (lastLow != null) {
         final weight = (lastLow['weight_change'] as num).toDouble();
         _lowHistoryValue = _formatWeightHistory(weight);
+        // ✅ UPDATED: Pass weight parameter here
         _lowHistoryDesc = _formatTimeDescription(
-            lastLow['created_at'], lastLow['action_type']);
+            lastLow['created_at'], lastLow['action_type'], weight);
       }
 
       notifyListeners();
@@ -128,25 +132,35 @@ class InventoryService extends ChangeNotifier {
     return isPositive ? "+$valueStr " : "-$valueStr ";
   }
 
-  String _formatTimeDescription(String timestampStr, String actionType) {
+  String _formatTimeDescription(
+      String timestampStr, String actionType, double weight) {
     final DateTime dateTime = DateTime.parse(timestampStr).toLocal();
     final DateTime now = DateTime.now();
     final Duration difference = now.difference(dateTime);
 
-    String timePhrase = "recently";
+    String timePhrase = "recently".tr();
+
     if (difference.inMinutes < 60) {
-      timePhrase = "just now";
+      timePhrase = "just_now".tr();
     } else if (difference.inHours < 24) {
-      timePhrase = "today";
+      timePhrase = "today".tr();
     } else if (difference.inDays == 1) {
-      timePhrase = "yesterday";
+      timePhrase = "yesterday".tr();
     } else if (difference.inDays < 7) {
-      timePhrase = "${difference.inDays} days ago";
+      timePhrase = "days_ago".tr(args: [difference.inDays.toString()]);
     } else {
       timePhrase = DateFormat('MMM d').format(dateTime);
     }
 
-    final verb = actionType == 'sorting_addition' ? 'added' : 'sold';
+    // ================================================================
+    // ✅ SMART VERB LOGIC: Checks both string action AND math value
+    // ================================================================
+    String verb = 'sold'.tr();
+
+    if (actionType == 'sorting_addition') {
+      verb = weight < 0 ? 'cancelled'.tr() : 'added'.tr();
+    }
+
     return "$verb $timePhrase";
   }
 }

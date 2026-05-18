@@ -164,34 +164,34 @@ class SortingGraphWidget extends StatelessWidget {
                 color: Color(0xFF737373),
                 fontSize: 16,
                 fontWeight: FontWeight.w500)),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color:
-                isIncrease ? const Color(0xFFCAF4E4) : const Color(0xFFF4CACA),
-            borderRadius: BorderRadius.circular(5),
-          ),
-          child: Row(
-            children: [
-              RotatedBox(
-                quarterTurns: isIncrease ? 0 : 1,
-                child: Icon(Icons.arrow_outward_sharp,
-                    color: isIncrease
-                        ? const Color(0xFF19B27A)
-                        : const Color(0xFFB21919),
-                    size: 17),
-              ),
-              const SizedBox(width: 2),
-              Text("${percentageChange.abs().toStringAsFixed(1)}%",
-                  style: TextStyle(
-                      color: isIncrease
-                          ? const Color(0xFF19B27A)
-                          : const Color(0xFFB21919),
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold)),
-            ],
-          ),
-        ),
+        // Container(
+        //   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        //   decoration: BoxDecoration(
+        //     color:
+        //         isIncrease ? const Color(0xFFCAF4E4) : const Color(0xFFF4CACA),
+        //     borderRadius: BorderRadius.circular(5),
+        //   ),
+        //   child: Row(
+        //     children: [
+        //       RotatedBox(
+        //         quarterTurns: isIncrease ? 0 : 1,
+        //         child: Icon(Icons.arrow_outward_sharp,
+        //             color: isIncrease
+        //                 ? const Color(0xFF19B27A)
+        //                 : const Color(0xFFB21919),
+        //             size: 17),
+        //       ),
+        //       const SizedBox(width: 2),
+        //       Text("${percentageChange.abs().toStringAsFixed(1)}%",
+        //           style: TextStyle(
+        //               color: isIncrease
+        //                   ? const Color(0xFF19B27A)
+        //                   : const Color(0xFFB21919),
+        //               fontSize: 13,
+        //               fontWeight: FontWeight.bold)),
+        //     ],
+        //   ),
+        // ),
       ],
     );
   }

@@ -13,9 +13,7 @@ import 'settings.dart';
 import 'marketPrice.dart';
 import 'connectedDevice.dart';
 import 'connectedDevicesDrawer.dart';
-import 'session_card.dart';
 import 'salesGraph.dart';
-import 'home_sortingGraph.dart';
 import 'sorting_graph.dart';
 
 // --- Services ---
@@ -451,7 +449,8 @@ class _HomePageState extends State<HomePage> {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        "${formatWeight(combinedTotalWeightGrams)} Total Weight",
+                        "total_weight"
+                            .tr(args: [formatWeight(combinedTotalWeightGrams)]),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 18,
@@ -938,7 +937,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             // HEADER TITLE
             Text(
-              "Calculate Price",
+              "calculate_price".tr(),
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w500,

@@ -13,8 +13,14 @@ import 'session_card.dart';
 import 'package:intl/intl.dart';
 import 'dart:math' as math;
 
+
+import 'dart:convert';
 import 'dart:io';
+import 'package:csv/csv.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
+import 'package:open_filex/open_filex.dart';
 
 // --- Services ---
 import 'sorting_service.dart';
@@ -180,8 +186,17 @@ class _LogsPageState extends State<LogsPage> {
   //   _sortingService.startNewSortingSession();
   // }
 
-  void _showDeleteDialog(SortingSession session) {
+
+  void _showVoidDialog(SortingSession session) {
     final pageContext = context;
+
+    // ✅ FIX: Strict calculation check.
+    // A batch is ONLY partially used if the used amount is greater than zero
+    // AND it hasn't completely consumed the whole batch yet.
+    final bool isPartiallyUsed = (session.usedGoodWeight > 0 &&
+            session.usedGoodWeight < session.currentGoodWeight) ||
+        (session.usedLowWeight > 0 &&
+            session.usedLowWeight < session.currentLowWeight);
 
     showDialog(
       context: context,
@@ -190,12 +205,48 @@ class _LogsPageState extends State<LogsPage> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          icon: const Icon(Icons.delete_forever_outlined,
-              color: Colors.red, size: 40),
+          icon: const Icon(
+            Icons.remove_circle_outline_rounded,
+            color: Color(0xFF3f2e26),
+            size: 40,
+          ),
           title: Text(
-            "delete_confirm_msg".tr(),
+            "cancel_batch_title".tr(),
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 15),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                "cancel_batch_message".tr(args: [session.batchLabel]),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, color: Colors.black87),
+              ),
+              const SizedBox(height: 12),
+              if (isPartiallyUsed)
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.amber.shade400),
+                  ),
+                  child: Text(
+                    "cancel_batch_warning_partial".tr(),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.black,
+                        fontWeight: FontWeight.w500),
+                  ),
+                )
+              else
+                Text(
+                  "cancel_batch_warning_full".tr(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Colors.grey),
+                ),
+            ],
           ),
           actionsAlignment: MainAxisAlignment.spaceEvenly,
           actions: [
@@ -206,33 +257,34 @@ class _LogsPageState extends State<LogsPage> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               ),
-              child: Text("cancel".tr(),
-                  style: const TextStyle(color: Colors.black87)),
-              onPressed: () => Navigator.of(dialogContext).pop(), // ✅
+              child: Text("Keep Batch".tr(),
+                  style: TextStyle(color: Colors.black87)),
+              onPressed: () => Navigator.of(dialogContext).pop(),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFc82729),
+                backgroundColor: const Color(0xFF3f2e26),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               ),
-              child: Text("delete".tr()),
+              child: Text("confirm_cancel".tr()),
               onPressed: () async {
-                Navigator.of(dialogContext).pop(); // ✅ dialog context
-                await _sortingService.deleteSession(session.id);
+                Navigator.of(dialogContext).pop();
 
                 if (mounted) {
                   ScaffoldMessenger.of(pageContext).showSnackBar(
-                    // ✅ page context
-                    const SnackBar(content: Text("Batch deleted successfully")),
+                    SnackBar(
+                        content: Text("adjusting_inventory".tr())),
                   );
                 }
+
+                await _sortingService.voidSession(session.id);
               },
             ),
           ],
@@ -407,7 +459,7 @@ class _LogsPageState extends State<LogsPage> {
                     key: ValueKey(session.id),
                     session: session,
                     highlight: "good",
-                    onDelete: () => _showDeleteDialog(session),
+                    onDelete: () => _showVoidDialog(session),
                   );
                 }
 
@@ -416,14 +468,14 @@ class _LogsPageState extends State<LogsPage> {
                     key: ValueKey(session.id),
                     session: session,
                     highlight: "low",
-                    onDelete: () => _showDeleteDialog(session),
+                    onDelete: () => _showVoidDialog(session),
                   );
                 }
 
                 return SessionCard(
                   key: ValueKey(session.id),
                   session: session,
-                  onDelete: () => _showDeleteDialog(session),
+                  onDelete: () => _showVoidDialog(session),
                 );
               }),
             ],
@@ -440,10 +492,12 @@ class _LogsPageState extends State<LogsPage> {
         _selectedMonth != null ||
         (_startDate != null && _endDate != null);
   bool isQualityFiltered = _selectedQuality != null;
-  String filterLabel = "Filter";
-    if (_selectedYear != null) filterLabel = "Year: $_selectedYear";
+  String filterLabel = "filter".tr();
+    if (_selectedYear != null)
+      filterLabel = "year_filter_label".tr(args: [_selectedYear.toString()]);
     if (_selectedMonth != null) filterLabel = _selectedMonth!;
-    if (_startDate != null && _endDate != null) filterLabel = "Custom Range";
+    if (_startDate != null && _endDate != null)
+      filterLabel = "custom_range".tr();
     return Column(
       children: [
         // --- TOP BUTTONS SECTION ---
@@ -580,7 +634,7 @@ class _LogsPageState extends State<LogsPage> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              isQualityFiltered ? _selectedQuality! : "Quality",
+                              isQualityFiltered ? _selectedQuality! : "quality".tr(),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 color: isQualityFiltered
@@ -624,117 +678,6 @@ class _LogsPageState extends State<LogsPage> {
           height: 1,
         ),
 
-        // const SizedBox(height: 15), // Gap before the Date Picker UI
-
-        // --- EXISTING: DATE PICKER & RESET ROW ---
-        // Row(
-        //   children: [
-        //     Expanded(
-        //       child: GestureDetector(
-        //         onTap: () async {
-        //           final picked = await CustomDateRangePicker.show(
-        //             context: context,
-        //             initialRange: (_startDate != null && _endDate != null)
-        //                 ? DateTimeRange(start: _startDate!, end: _endDate!)
-        //                 : null,
-        //           );
-        //           if (picked != null) {
-        //             setState(() {
-        //               _startDate = picked.start;
-        //               _endDate = DateTime(picked.end.year, picked.end.month,
-        //                   picked.end.day, 23, 59);
-        //             });
-        //             _applyFilter();
-        //           }
-        //         },
-        //         child: Container(
-        //           height: 45,
-        //           padding: const EdgeInsets.symmetric(horizontal: 12),
-        //           decoration: BoxDecoration(
-        //             color: Colors.white,
-        //             borderRadius: BorderRadius.circular(12),
-        //             border: Border.all(
-        //                 color: const Color(0xFF3f2e26).withOpacity(0.1)),
-        //           ),
-        //           child: Row(
-        //             children: [
-        //               const Icon(Icons.date_range_rounded,
-        //                   size: 20, color: Color(0xFF3f2e26)),
-        //               const SizedBox(width: 10),
-        //               Text(
-        //                 _startDate == null
-        //                     ? "filter_by_date".tr()
-        //                     : "${DateFormat('MMM dd').format(_startDate!)} - ${DateFormat('MMM dd').format(_endDate!)}",
-        //                 style: const TextStyle(
-        //                     fontSize: 13,
-        //                     color: Color(0xFF3f2e26),
-        //                     fontWeight: FontWeight.w500),
-        //               ),
-        //               const Spacer(),
-        //               const Icon(Icons.arrow_drop_down, color: Colors.grey),
-        //             ],
-        //           ),
-        //         ),
-        //       ),
-        //     ),
-        //     const SizedBox(width: 10),
-        //     GestureDetector(
-        //       onTap: _resetFilter,
-        //       child: Container(
-        //         alignment: Alignment.center,
-        //         width: 70,
-        //         height: 45,
-        //         decoration: BoxDecoration(
-        //             color: const Color(0xFFDAAB80),
-        //             borderRadius: BorderRadius.circular(12)),
-        //         child: Text("reset".tr(),
-        //             style: const TextStyle(
-        //                 color: Colors.white, fontWeight: FontWeight.bold)),
-        //       ),
-        //     ),
-        //   ],
-        // ),
-
-        // const SizedBox(height: 16),
-
-        // --- TOTAL SALES CARD ---
-        // Container(
-        //   width: double.infinity,
-        //   padding: const EdgeInsets.symmetric(vertical: 16),
-        //   decoration: BoxDecoration(
-        //     color: Colors.white,
-        //     borderRadius: BorderRadius.circular(12),
-        //     boxShadow: [
-        //       BoxShadow(
-        //         color: Colors.black.withOpacity(0.03),
-        //         blurRadius: 10,
-        //         offset: const Offset(0, 4),
-        //       ),
-        //     ],
-        //   ),
-        //   child: Column(
-        //     children: [
-        //       Text(
-        //         "total_sales_label".tr().toUpperCase(),
-        //         style: const TextStyle(
-        //           color: Colors.grey,
-        //           fontSize: 10,
-        //           letterSpacing: 1.2,
-        //           fontWeight: FontWeight.bold,
-        //         ),
-        //       ),
-        //       const SizedBox(height: 4),
-        //       Text(
-        //         "₱${_totalSales.toStringAsFixed(2)}",
-        //         style: const TextStyle(
-        //           fontSize: 28,
-        //           fontWeight: FontWeight.bold,
-        //           color: Color(0xFF3f2e26),
-        //         ),
-        //       ),
-        //     ],
-        //   ),
-        // ),
       ],
     );
   }
@@ -748,14 +691,16 @@ class _LogsPageState extends State<LogsPage> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            "$count records",
-            style:  TextStyle(
+            count == 1
+                ? "record_count_single".tr(args: [count.toString()])
+                : "record_count_plural".tr(args: [count.toString()]),
+            style: TextStyle(
               color: Colors.grey.shade600,
               fontSize: 14,
             ),
           ),
           GestureDetector(
-            // onTap: _exportLogsToCSV,
+            onTap: _showExportDialog,
             child: Icon(
               Icons.upload_file_outlined,
               color: Colors.grey.shade600,
@@ -843,40 +788,67 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   void _showFilterOptions(BuildContext context) {
-    final PageController _pageController = PageController();
+    int currentPage = 0;
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) {
-        return StatefulBuilder(builder: (BuildContext context, StateSetter setModalState) {
-          return Container(
-            margin: const EdgeInsets.all(16),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8F8F8),
-              borderRadius: BorderRadius.circular(30),
-            ),
-            // REDUCED HEIGHT: Change 0.5 to 0.4 for a more compact look
-            height: MediaQuery.of(context).size.height * 0.42,
-            child: Padding(
-              // SIDE PADDING: Adds space between the list cards and the container edge
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _buildMainMenu(_pageController),
-                  _buildYearSelectionPage(_pageController),
-                  _buildMonthSelectionPage(_pageController),
-                  _buildCustomPickerPage(_pageController, setModalState), // Add this new page
-                ],
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            void goToPage(int pageIndex) {
+              setModalState(() {
+                currentPage = pageIndex;
+              });
+            }
+
+            Widget _getActivePage() {
+              switch (currentPage) {
+                case 0:
+                  return _buildMainMenu(goToPage);
+                case 1:
+                  return _buildYearSelectionPage(goToPage);
+                case 2:
+                  return _buildMonthSelectionPage(goToPage);
+                case 3:
+                  return _buildCustomPickerPage(goToPage, setModalState);
+                default:
+                  return const SizedBox.shrink();
+              }
+            }
+
+            // 1. Calculate safe padding for keyboard insertions
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              // 2. Instead of Align, use an un-managed Container block inside a basic un-stretched layout
+              child: SafeArea(
+                child: Container(
+                  // This margin creates the floating gap at the bottom and sides
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8F8F8),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeInOut,
+                        child: _getActivePage(),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          );
-        });
-      
+            );
+          },
+        );
       },
     );
   }
@@ -948,192 +920,169 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   // --- Main Menu Page ---
-  Widget _buildMainMenu(PageController controller) {
-  return Column(
-    mainAxisSize: MainAxisSize.min, // Content-hugging
-    children: [
-      const SizedBox(height: 12),
-      _buildHandleBar(),
-      // Reduced vertical padding here
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 15), 
-        child: Text(
-          "Filter by", 
-          style: TextStyle(
-            fontSize: 18, 
-            fontWeight: FontWeight.bold, 
-            color: Color(0xFF3f2e26)
-          )
+  Widget _buildMainMenu(Function(int) goToPage) {
+    return Column(
+      mainAxisSize: MainAxisSize.min, // Strictly hug elements
+      children: [
+        const SizedBox(height: 0),
+        _buildHandleBar(),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          child: Text("filter_by".tr(),
+              style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF3f2e26))),
         ),
-      ),
-      
-      _buildFilterListCard(
-        icon: Icons.calendar_today_rounded,
-        title: "Year",
-        subtitle: "Filter logs by a specific year",
-        onTap: () => controller.animateToPage(1, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut),
-      ),
-      
-      const SizedBox(height: 8), // Smaller gaps between cards
-      
-      _buildFilterListCard(
-        icon: Icons.calendar_month_rounded,
-        title: "Month",
-        subtitle: "View logs for a particular month",
-        onTap: () => controller.animateToPage(2, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut),
-      ),
-      
-      const SizedBox(height: 8),
-
-        // 3. Custom Range Card (The Missing Piece!)
+        _buildFilterListCard(
+          icon: Icons.calendar_today_rounded,
+          title: "Year".tr(),
+          subtitle: "filter_by_year".tr(),
+          onTap: () => goToPage(1),
+        ),
+        const SizedBox(height: 8),
+        _buildFilterListCard(
+          icon: Icons.calendar_month_rounded,
+          title: "month".tr(),
+          subtitle: "filter_by_month".tr(),
+          onTap: () => goToPage(2),
+        ),
+        const SizedBox(height: 8),
         _buildFilterListCard(
           icon: Icons.date_range_rounded,
-          title: "Custom Range",
-          subtitle: "Select a start and end date",
-          onTap: () => controller.animateToPage(3,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut),
+          title: "custom_range".tr(),
+          subtitle: "select_date_range".tr(),
+          onTap: () => goToPage(3),
         ),
       ],
     );
   }
 
 // --- Year Selection Page ---
-  Widget _buildYearSelectionPage(PageController controller) {
+  Widget _buildYearSelectionPage(Function(int) goToPage) {
     return Column(
+      mainAxisSize: MainAxisSize.min, // Hug content dynamically
       children: [
-        _buildSubPageHeader("Select Year", controller),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3, // 3 years per row
-              childAspectRatio: 2.2, // Rectangular shape
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-            ),
-            itemCount: _availableYears.length,
-            itemBuilder: (context, index) {
-              final year = _availableYears[index];
-              final isSelected = _selectedYear == year;
-
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedYear = year;
-                    _selectedMonth = null;
-                    _startDate = null;
-                    _endDate = null;
-                  });
-                  _applyFilter();
-                  Navigator.pop(context);
-                },
-                borderRadius: BorderRadius.circular(15),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF3f2e26)
-                          : Colors.grey.shade200,
-                    ),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                                color: const Color(0xFF3f2e26).withOpacity(0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 4))
-                          ]
-                        : [],
-                  ),
-                  child: Text(
-                    year,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color:
-                          isSelected ? Colors.white : const Color(0xFF3f2e26),
-                    ),
+        _buildSubPageHeader("select_year".tr(), goToPage),
+        GridView.builder(
+          shrinkWrap: true, // Fixes infinite height calculation
+          physics:
+              const NeverScrollableScrollPhysics(), // Passes scroll behavior down to parent
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            childAspectRatio: 2.2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: _availableYears.length,
+          itemBuilder: (context, index) {
+            final year = _availableYears[index];
+            final isSelected = _selectedYear == year;
+            return InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedYear = year;
+                  _selectedMonth = null;
+                  _startDate = null;
+                  _endDate = null;
+                });
+                _applyFilter();
+                Navigator.pop(context);
+              },
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF3f2e26)
+                        : Colors.grey.shade200,
                   ),
                 ),
-              );
-            },
-          ),
+                child: Text(
+                  year,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? Colors.white : const Color(0xFF3f2e26),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
   }
 
 // --- Month Selection Page ---
-  Widget _buildMonthSelectionPage(PageController controller) {
+  Widget _buildMonthSelectionPage(Function(int) goToPage) {
     return Column(
+      mainAxisSize: MainAxisSize.min, // Hug content dynamically
       children: [
-        _buildSubPageHeader("Select Month", controller),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              childAspectRatio: 2.0,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-            ),
-            itemCount: _monthNames.length,
-            itemBuilder: (context, index) {
-              final month = _monthNames[index];
-              final isSelected = _selectedMonth == month;
-
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedMonth = month;
-                    _startDate = null;
-                    _endDate = null;
-                  });
-                  _applyFilter();
-                  Navigator.pop(context);
-                },
-                borderRadius: BorderRadius.circular(15),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF3f2e26)
-                          : Colors.grey.shade200,
-                    ),
-                  ),
-                  child: Text(
-                    month.substring(0, 3), // Show "Jan", "Feb", etc.
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color:
-                          isSelected ? Colors.white : const Color(0xFF3f2e26),
-                    ),
+        _buildSubPageHeader("select_month".tr(), goToPage),
+        GridView.builder(
+          shrinkWrap: true, // Fixes infinite height calculation
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            childAspectRatio: 2.0,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+          ),
+          itemCount: _monthNames.length,
+          itemBuilder: (context, index) {
+            final month = _monthNames[index];
+            final isSelected = _selectedMonth == month;
+            return InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedMonth = month;
+                  _startDate = null;
+                  _endDate = null;
+                });
+                _applyFilter();
+                Navigator.pop(context);
+              },
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF3f2e26)
+                        : Colors.grey.shade200,
                   ),
                 ),
-              );
-            },
-          ),
+                child: Text(
+                  month.substring(0, 3),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? Colors.white : const Color(0xFF3f2e26),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
   }
 
 // --- Helper for the Header with Back Button ---
-  Widget _buildSubPageHeader(String title, PageController controller) {
+  Widget _buildSubPageHeader(String title, Function(int) goToPage) {
     return Padding(
       padding: const EdgeInsets.all(15),
       child: Row(
         children: [
           IconButton(
             icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-            onPressed: () => controller.animateToPage(0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut),
+            onPressed: () => goToPage(0), // Direct leap back to menu index 0
           ),
           Expanded(
             child: Text(title,
@@ -1141,7 +1090,7 @@ class _LogsPageState extends State<LogsPage> {
                 style:
                     const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           ),
-          const SizedBox(width: 48), // Balancing spacer for the back button
+          const SizedBox(width: 48),
         ],
       ),
     );
@@ -1156,20 +1105,20 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   Widget _buildCustomPickerPage(
-      PageController controller, StateSetter setModalState) {
-    // Check if both dates are selected to enable the button
+      Function(int) goToPage, StateSetter setModalState) {
     bool canApply = _startDate != null && _endDate != null;
-
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _buildSubPageHeader("Custom Range", controller),
+        _buildSubPageHeader("custom_range".tr(), goToPage),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               _buildDateInputCard(
-                label: "Start Date",
+                label: "start_date".tr(),
                 date: _startDate,
                 onTap: () async {
                   final DateTime? picked = await showDatePicker(
@@ -1185,14 +1134,13 @@ class _LogsPageState extends State<LogsPage> {
                       _selectedYear = null;
                       _selectedMonth = null;
                     });
-                    // REFRESH THE POPUP UI
                     setModalState(() {});
                   }
                 },
               ),
               const SizedBox(height: 15),
               _buildDateInputCard(
-                label: "End Date",
+                label: "end_date".tr(),
                 date: _endDate,
                 onTap: () async {
                   final DateTime? picked = await showDatePicker(
@@ -1206,41 +1154,42 @@ class _LogsPageState extends State<LogsPage> {
                       _endDate = DateTime(
                           picked.year, picked.month, picked.day, 23, 59, 59);
                     });
-                    // REFRESH THE POPUP UI
                     setModalState(() {});
                   }
                 },
               ),
-              const SizedBox(height: 30),
-
-              // THE APPLY BUTTON
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        canApply ? const Color(0xFF3f2e26) : Colors.grey[300],
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15)),
-                    elevation: 0,
-                  ),
-                  onPressed: canApply
-                      ? () {
-                          _applyFilter(); // Triggers your logic to filter the list
-                          Navigator.pop(context); // Closes the modal
-                        }
-                      : null, // Button is disabled if dates are null
-                  child: Text(
-                    "Apply Custom Range",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: canApply ? Colors.white : Colors.grey[600],
+              const SizedBox(height: 24),
+              SafeArea(
+                top: false,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          canApply ? const Color(0xFF3f2e26) : Colors.grey[300],
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15)),
+                      elevation: 0,
+                    ),
+                    onPressed: canApply
+                        ? () {
+                            _applyFilter();
+                            Navigator.pop(context);
+                          }
+                        : null,
+                    child: Text(
+                      "apply_custom_range".tr(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: canApply ? Colors.white : Colors.grey[600],
+                      ),
                     ),
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -1273,7 +1222,7 @@ class _LogsPageState extends State<LogsPage> {
                 Text(
                   date != null
                       ? "${date.month}/${date.day}/${date.year}"
-                      : "Select Date",
+                      : "select_date".tr(),
                   style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -1305,10 +1254,10 @@ class _LogsPageState extends State<LogsPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildHandleBar(),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
                 child: Text(
-                  "Filter by Quality",
+                  "filter_by_quality".tr(),
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -1320,7 +1269,7 @@ class _LogsPageState extends State<LogsPage> {
               _buildQualityListCard(
                 color: const Color(0xFFD9A57E),
                 title: "High Grade",
-                subtitle: "Show only high-quality logs",
+                subtitle: "show_high_quality_logs".tr(),
                 onTap: () {
                   setState(() => _selectedQuality = "High Grade");
                   _applyFilter();
@@ -1334,7 +1283,7 @@ class _LogsPageState extends State<LogsPage> {
               _buildQualityListCard(
                 color: const Color(0xFF5D3E2E),
                 title: "Low Grade",
-                subtitle: "Show only low-quality logs",
+                subtitle: "show_low_quality_logs".tr(),
                 onTap: () {
                   setState(() => _selectedQuality = "Low Grade");
                   _applyFilter();
@@ -1407,54 +1356,7 @@ class _LogsPageState extends State<LogsPage> {
     );
   }
 
-  // Future<void> _exportLogsToCSV() async {
-  //   try {
-  //     // 1. Build CSV content
-  //     String csv = "Date,Quality,Status,Value\n";
-
-  //     for (final s in _filteredSessions) {
-  //       final date = DateFormat('yyyy-MM-dd HH:mm').format(s.timestamp);
-  //       csv += "$date,${s.quality},${s.status},${s.estimatedTotalValue}\n";
-  //     }
-
-  //     // 3. Get Downloads folder
-  //     final dir = Directory('/storage/emulated/0/Download');
-
-  //     if (!await dir.exists()) {
-  //       throw Exception("Downloads folder not found");
-  //     }
-
-  //     // 4. Create file
-  //     final fileName =
-  //         "logs_export_${DateTime.now().millisecondsSinceEpoch}.csv";
-
-  //     final file = File("${dir.path}/$fileName");
-
-  //     await file.writeAsString(csv);
-
-  //     if (!mounted) return;
-
-  //     // 5. Success UI (simple but clean)
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: const Text("Logs exported successfully"),
-  //         action: SnackBarAction(
-  //           label: "Open",
-  //           onPressed: () {
-  //             // optional later: open file
-  //           },
-  //         ),
-  //       ),
-  //     );
-  //   } catch (e) {
-  //     if (!mounted) return;
-
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(content: Text("Export failed: $e")),
-  //     );
-  //   }
-  // }
-
+  
   List<dynamic> get _expandedSessions {
     if (_selectedQuality == null) {
       return _filteredSessions;
@@ -1476,6 +1378,313 @@ class _LogsPageState extends State<LogsPage> {
 
     return expanded;
   }
+
+  // STEP 1: Show the initial request prompt dialog choice
+  // 1. Keeps your name, but changes the style to a slide-up panel from the bottom
+  Future<void> _showExportDialog() async {
+    final confirm = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Visual top anchor bar decoration
+                Container(
+                  width: 40,
+                  height: 4,
+                  // CORRECT
+                  margin: const EdgeInsets.only(bottom: 20),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+
+                // Icon Header
+                const Icon(Icons.upload_file_rounded,
+                    color: Color(0xFF3f2e26), size: 45),
+                const SizedBox(height: 12),
+
+                // Title
+                Text(
+                  "export_ata".tr(),
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF3f2e26),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Content text description
+                Text(
+                  "export_logs_description".tr(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: Colors.black54),
+                ),
+                const SizedBox(height: 24),
+
+                // Navigation choice buttons rows
+                Row(
+                  children: [
+                    // Cancel Option button
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: Colors.grey.shade300),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(context, false),
+                        child: Text(
+                          "Cancel".tr(),
+                          style: TextStyle(
+                              color: Colors.grey.shade700,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+
+                    // Main execution Brown Export Button
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF3f2e26),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: Text(
+                          "Export".tr(),
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () => Navigator.pop(context, true),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirm == true) {
+      _exportCsvFile(); // <-- Keeps your original name
+    }
+  }
+
+  // 2. Writes the sorting data directly to the local folder pipeline
+  Future<void> _exportCsvFile() async {
+    try {
+      List<List<dynamic>> rows = [];
+
+      // HEADER SETUP
+      rows.add([
+        "Batch Code",
+        "Timestamp",
+        "Status",
+        "High Grade Weight (kg)",
+        "Low Grade Weight (kg)",
+        "Used High Grade (kg)",
+        "Used Low Grade (kg)",
+        "Estimated Value (PHP)"
+      ]);
+
+      // DATA MAPPING
+      for (var session in _filteredSessions) {
+        rows.add([
+          session.batchLabel,
+          DateFormat('yyyy-MM-dd HH:mm:ss').format(session.timestamp),
+          session.status,
+          session.currentGoodWeight,
+          session.currentLowWeight,
+          session.usedGoodWeight,
+          session.usedLowWeight,
+          session.estimatedTotalValue,
+        ]);
+      }
+
+      final csvData = const ListToCsvConverter().convert(rows);
+
+      // System device file system targeting
+      Directory? downloadsDir;
+      if (Platform.isAndroid) {
+        downloadsDir = Directory('/storage/emulated/0/Download');
+      } else {
+        downloadsDir = await getApplicationDocumentsDirectory();
+      }
+
+      if (!await downloadsDir.exists()) {
+        await downloadsDir.create(recursive: true);
+      }
+
+      final fileName =
+          "sorting_logs_export_${DateTime.now().millisecondsSinceEpoch}.csv";
+      final file = File(p.join(downloadsDir.path, fileName));
+
+      await file.writeAsString(csvData);
+
+      if (!await file.exists()) {
+        throw Exception("CSV file was not created");
+      }
+
+      // SHOW COMPLETION DIALOG POPUP
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        builder: (_) {
+          return Dialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: Colors.green.withOpacity(0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_circle_rounded,
+                      color: Colors.green,
+                      size: 50,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    "export_complete".tr(),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  Text("logs_export_success".tr(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.folder_rounded, color: Color(0xFF3f2e26)),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            "saved_downloads_folder".tr(),
+                            style:
+                                TextStyle(fontSize: 13, color: Colors.black87),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            side: const BorderSide(color: Color(0xFF3f2e26)),
+                            foregroundColor: const Color(0xFF3f2e26),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(context);
+                            await OpenFilex.open(file.path);
+                          },
+                          icon: const Icon(Icons.folder_open),
+                          label: Text("Open".tr()),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF3f2e26),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () async {
+                            await Share.shareXFiles(
+                              [XFile(file.path)],
+                              text: "logs_export_data".tr(),
+                            );
+                          },
+                          icon: const Icon(Icons.share_rounded),
+                          label: Text("Share".tr()),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(
+                      "Done".tr(),
+                      style: TextStyle(
+                          color: Color(0xFF3f2e26),
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      debugPrint("CSV export error: $e");
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "failed_export_csv".tr(args: [e.toString()]),
+          ),
+        ),
+      );
+    }
+  }
+
+
+
+  
 
   
 }

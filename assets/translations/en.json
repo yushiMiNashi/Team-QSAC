@@ -147,7 +147,85 @@
   "select_date_range": "Select Date Range",
   "filter_by_date": "Filter by Date Range",
   "total_sales_label": "TOTAL SALES",
-  "select_range": "Select range"
+  "select_range": "Select range",
+
+  "high_grade_label": "High",
+  "low_grade_label": "Low",
+
+  "quality": "Quality",
+  "weight": "Weight",
+  "error_enter_weight": "Please enter weight",
+  "error_enter_price": "Please enter price",
+  "error_insufficient_stock": "Insufficient stock! Only {weight}kg available.",
+  "day": "Day",
+
+  "high_grade_beans_price": "High Grade Beans Price",
+  "low_grade_beans_price": "Low Grade Beans Price",
+  "error_enter_both_prices": "Please enter prices for both categories.",
+  "prices_synced_cloud": "Prices synced to cloud!",
+
+  "export_complete": "Export Complete",
+  "sales_export_success": "Sales data exported successfully.",
+  "saved_downloads_folder": "Saved in Downloads folder",
+  "open": "Open",
+  "share": "Share",
+  "done": "Done",
+  "sales_export_data": "📊 Sales Export Data",
+  "failed_export_csv": "Failed to export CSV: {}",
+
+   "export_data": "Export Data",
+  "export_data_description": "Export your sales data as a CSV file and save it directly to your phone storage.",
+  "export": "Export",
+
+  "record_count_single": "{} record",
+  "record_count_plural": "{} records",
+
+  "custom_range": "Custom Range",
+  "start_date": "Start Date",
+  "end_date": "End Date",
+  "apply_custom_range": "Apply Custom Range",
+
+  "select_month": "Select Month",
+  "select_year": "Select Year",
+
+  "filter_by": "Filter by",
+  "filter_by_year": "Filter logs by a specific year",
+  "filter_by_month": "View logs for a particular month",
+
+  "filter_by_quality": "Filter by Quality",
+  "high_grade": "High Grade",
+  "low_grade": "Low Grade",
+  "show_high_quality_logs": "Show only high-quality logs",
+  "show_low_quality_logs": "Show only low-quality logs",
+
+   "select_date": "Select Date",
+   "filter": "Filter",
+  "logs_export_success": "Sorting logs data exported successfully.",
+  "logs_export_data": "📊 Logs Export Data",
+
+   "export_logs_description": "Export your sorting logs data as a CSV file and save it directly to your phone storage.",
+  "year_filter_label": "Year: {}",
+
+   "cancel_batch_message": "Are you sure you want to cancel the records for {}?",
+  "cancel_batch_warning_partial": "⚠️ Note: Some beans from this batch have already been sold. The system will only pull back what is currently left in the warehouse.",
+  "cancel_batch_warning_full": "This will remove the added weights from your current inventory stock totals.",
+  "keep_batch": "Keep Batch",
+  "confirm_cancel": "Yes, Cancel It",
+  "adjusting_inventory": "Adjusting inventory levels...",
+
+  "just_now": "Just now",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "days_ago": "{} days ago",
+  "recently": "Recently",
+
+  "total_weight": "{} Total Weight",
+
+  "calculate_price": "Calculate Price",
+
+  "sold": "Sold",
+  "added": "Added",
+  "cancelled": "Cancelled"
 }
 
 

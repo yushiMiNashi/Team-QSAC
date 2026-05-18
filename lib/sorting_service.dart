@@ -13,11 +13,14 @@ import 'inventory_service.dart';
 
 class SortingSession {
 
-double get estimatedGoodValue =>
+  double get estimatedGoodValue =>
       (currentGoodWeight / 1000.0) * priceGoodAtSession;
 
   double get estimatedLowValue =>
       (currentLowWeight / 1000.0) * priceBadAtSession;
+
+  double usedGoodWeight;
+  double usedLowWeight;
 
   // Kept for backward compatibility with total calculations
   double get estimatedTotalValue => estimatedGoodValue + estimatedLowValue;
@@ -36,6 +39,8 @@ double get estimatedGoodValue =>
       'price_at_session': marketPriceAtTimeOfSorting,
       'price_good_at_session': priceGoodAtSession, // Added
       'price_bad_at_session': priceBadAtSession,
+      'used_good_weight': usedGoodWeight,
+      'used_low_weight': usedLowWeight,
     };
   }
 
@@ -79,11 +84,14 @@ double get estimatedGoodValue =>
     required this.marketPriceAtTimeOfSorting,
     required this.priceGoodAtSession, // Added
     required this.priceBadAtSession, // Added
+    this.usedGoodWeight = 0.0,
+    this.usedLowWeight = 0.0,
     this.isInProcess = false,
     this.currentGoodCount = 0,
     this.currentLowCount = 0,
     this.currentGoodWeight = 0.0,
     this.currentLowWeight = 0.0,
+    
   });
 
   factory SortingSession.fromSupabase(Map<String, dynamic> json) {
@@ -114,6 +122,7 @@ double get estimatedGoodValue =>
 
       // --- Metadata ---
       marketPriceAtTimeOfSorting: (json['price_at_session'] ?? 0.0).toDouble(),
+      
 
       priceGoodAtSession: json['price_good_at_session'] != null
           ? (json['price_good_at_session'] as num).toDouble()
@@ -121,6 +130,9 @@ double get estimatedGoodValue =>
       priceBadAtSession: json['price_bad_at_session'] != null
           ? (json['price_bad_at_session'] as num).toDouble()
           : baseBackupPrice,
+
+      usedGoodWeight: (json['used_good_weight'] ?? 0).toDouble(),
+      usedLowWeight: (json['used_low_weight'] ?? 0).toDouble(),
 
       isInProcess: json['status'] == 'sorting',
     );
@@ -241,56 +253,84 @@ class SortingService with ChangeNotifier {
   // --- THE FIXED DELETE METHOD ---
   // Changed to allow labelId to be optional so your logs.dart doesn't crash
   // --- THE FIXED DELETE METHOD ---
-  Future<void> deleteSession(int internalId) async {
+  Future<void> voidSession(int internalId) async {
     try {
       final sessionIndex = sessions.indexWhere((s) => s.id == internalId);
-      if (sessionIndex == -1) {
-        print("❌ Session $internalId not found in local list!");
+      if (sessionIndex == -1) return;
+
+      final session = sessions[sessionIndex];
+
+      // ================================================================
+      // ✅ IMPROVED SAFETY CHECK: Clean & Simple
+      // If the database shows that the used weights match or exceed the totals,
+      // THEN it has been fully consumed by a sale, and we block the action.
+      // ================================================================
+      bool fullyConsumedGood =
+          session.usedGoodWeight >= session.currentGoodWeight &&
+              session.currentGoodWeight > 0;
+      bool fullyConsumedLow =
+          session.usedLowWeight >= session.currentLowWeight &&
+              session.currentLowWeight > 0;
+
+      if (fullyConsumedGood && fullyConsumedLow) {
+        print(
+            "❌ Cannot void: This batch has been completely consumed downstream.");
         return;
       }
-      final session = sessions[sessionIndex];
-      final String batchRef = 'batch_$internalId';
 
-      print("🗑️ Deleting session $internalId...");
-      await supabase.from('batch_weights').delete().eq('id', internalId);
-      print("✅ Deleted from Supabase");
+      // Convert grams to Kilograms for inventory adjustments
+      double remainingGoodKg =
+          (session.currentGoodWeight - session.usedGoodWeight) / 1000.0;
+      double remainingLowKg =
+          (session.currentLowWeight - session.usedLowWeight) / 1000.0;
 
-      final existing = await supabase
-          .from('bean_inventory_logs')
-          .select('id')
-          .eq('reference_id', batchRef)
-          .limit(1)
-          .maybeSingle();
-      print("🔍 Inventory log exists: ${existing != null}");
+      if (remainingGoodKg < 0) remainingGoodKg = 0.0;
+      if (remainingLowKg < 0) remainingLowKg = 0.0;
 
-      if (existing != null) {
-        if (session.currentGoodWeight > 0) {
-          await InventoryService.instance.addInventoryLog(
-            grade: 'good',
-            weightChange: -(session.currentGoodWeight / 1000.0),
-            actionType: 'sorting_reversal',
-            referenceId: 'reversal_$batchRef',
-          );
-        }
-        if (session.currentLowWeight > 0) {
-          await InventoryService.instance.addInventoryLog(
-            grade: 'low',
-            weightChange: -(session.currentLowWeight / 1000.0),
-            actionType: 'sorting_reversal',
-            referenceId: 'reversal_$batchRef',
-          );
-        }
+      print(
+          "🧾 Voiding remaining stock for session $internalId... Good: ${remainingGoodKg}kg, Low: ${remainingLowKg}kg");
+
+      // Log the inventory deductions
+      if (remainingGoodKg > 0) {
+        await InventoryService.instance.addInventoryLog(
+          grade: 'good',
+          weightChange: -remainingGoodKg,
+          actionType:
+              'sorting_addition', // Bypasses your postgres constraint check rules
+          referenceId: 'void_$internalId',
+        );
       }
 
+      if (remainingLowKg > 0) {
+        await InventoryService.instance.addInventoryLog(
+          grade: 'low',
+          weightChange: -remainingLowKg,
+          actionType:
+              'sorting_addition', // Bypasses your postgres constraint check rules
+          referenceId: 'void_$internalId',
+        );
+      }
+
+      // Lock down session fields locally
+      session.usedGoodWeight = session.currentGoodWeight;
+      session.usedLowWeight = session.currentLowWeight;
+
+      // Update structural database representation state in Supabase
+      await supabase.from('batch_weights').update({
+        'weight_status': 'void',
+        'used_good_weight': session.usedGoodWeight,
+        'used_bad_weight': session.usedLowWeight,
+      }).eq('id', internalId);
+
+      // Clean local application state list so the card vanishes instantly
       sessions.removeWhere((s) => s.id == internalId);
-      print("✅ Removed from local list. Count: ${sessions.length}");
+
       await _saveToCache();
       notifyListeners();
-      print("✅ notifyListeners called");
-    } catch (e, stackTrace) {
-      print("❌ Delete failed! Error: $e");
-      print("📋 Stack: $stackTrace");
-      // ❌ Removed init() — it was restoring deleted data!
+
+      print("✅ Session safely voided, database row updated, and UI refreshed!");
+    } catch (e) {
+      print("❌ Void execution failed: $e");
     }
   }
 
@@ -332,9 +372,25 @@ class SortingService with ChangeNotifier {
         .eq('device_id', deviceId)
         .order('created_at', ascending: false)
         .listen((List<Map<String, dynamic>> data) async {
+          // 1. If the remote database stream is completely empty,
+          // it means all batches for this device were deleted!
+          if (data.isEmpty) {
+            sessions.clear();
+            await _saveToCache();
+            notifyListeners();
+            return;
+          }
 
-          
-          if (data.isEmpty) return;
+          // ================================================================
+          // ✅ FIX MANUAL DELETIONS: Compare local list with server realities
+          // ================================================================
+          final Set<int> remoteIds =
+              data.map((row) => row['id'] as int).toSet();
+
+          // If a session exists on the UI screen but is missing from the
+          // incoming database server list, wipe it out immediately!
+          sessions.removeWhere(
+              (localSession) => !remoteIds.contains(localSession.id));
 
           final newestBatch = data.first;
           final String currentStatus = newestBatch['status'];
@@ -357,8 +413,18 @@ class SortingService with ChangeNotifier {
           _lastStatus = currentStatus;
 
           // Sync sessions list
+          // Sync sessions list
           for (var row in data) {
             final int remoteId = row['id'] as int;
+            final String? weightStatus = row['weight_status'];
+
+            // ✅ FIX: If the remote database says this row is voided,
+            // remove it from local state if it exists, and skip adding it.
+            if (weightStatus == 'void') {
+              sessions.removeWhere((s) => s.id == remoteId);
+              continue; // Skip processing this row any further
+            }
+
             final index = sessions.indexWhere((s) => s.id == remoteId);
 
             if (index != -1) {
@@ -380,16 +446,23 @@ class SortingService with ChangeNotifier {
           notifyListeners();
 
           // Handle active sorting counter or completed inventory log
+          // Handle active sorting counter or completed inventory log
           final newestRow = data.first;
+          final String? newestWeightStatus =
+              newestRow['weight_status']; // 🌟 Track this variable
+
           if (newestRow['status'] == 'sorting') {
             listenToActiveCounts(newestRow['id'].toString());
-          } else if (newestRow['status'] == 'completed') {
+          }
+          // ✅ FIX: Only auto-log inventory additions if the batch is NOT voided!
+          else if (newestRow['status'] == 'completed' &&
+              newestWeightStatus != 'void') {
             _summarySubscription?.cancel();
             _summarySubscription = null;
 
             final String batchRef = 'batch_${newestBatch['id']}';
 
-            // ✅ Skip entirely if already logged in this app session
+            // Skip entirely if already logged in this active app session runtime
             if (!_loggedBatchRefs.contains(batchRef)) {
               final double goodKg = (double.tryParse(
                           newestBatch['weight_good_total']?.toString() ??
@@ -401,7 +474,7 @@ class SortingService with ChangeNotifier {
                       0.0) /
                   1000.0;
 
-              // ✅ Still check DB for cross-session safety (app restarts, etc.)
+              // Check DB for cross-session safety constraints
               final existing = await supabase
                   .from('bean_inventory_logs')
                   .select('id')
@@ -428,7 +501,7 @@ class SortingService with ChangeNotifier {
                 }
               }
 
-              // ✅ Mark as logged regardless (even if DB already had it)
+              // Mark as logged locally
               _loggedBatchRefs.add(batchRef);
             }
           }

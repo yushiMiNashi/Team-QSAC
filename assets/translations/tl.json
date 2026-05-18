@@ -148,6 +148,84 @@
   "select_date_range": "Pumili ng Petsa",
   "filter_by_date": "I-filter ayon sa Petsa",
   "total_sales_label": "KABUUANG BENTA",
-  "select_range": "Pumili ng saklaw"
+  "select_range": "Pumili ng saklaw",
+
+  "high_grade_label": "High",
+  "low_grade_label": "Low",
+
+  "quality": "Kalidad",
+  "weight": "Timbang",
+
+  "error_enter_weight": "Mangyaring ilagay ang timbang",
+  "error_enter_price": "Mangyaring ilagay ang presyo",
+  "error_insufficient_stock": "Kulang ang stock! {weight}kg lang ang available.",
+  "day": "Araw",
+
+  "high_grade_beans_price": "Presyo ng High Grade na Bato ng Kape",
+  "low_grade_beans_price": "Presyo ng Low Grade na Bato ng Kape",
+  "error_enter_both_prices": "Mangyaring maglagay ng presyo para sa parehong kategorya.",
+  "prices_synced_cloud": "Na-sync na ang mga presyo sa cloud!",
+  "export_complete": "Kumpleto ang Export",
+  "sales_export_success": "Matagumpay na na-export ang sales data.",
+  "saved_downloads_folder": "Naka-save sa Downloads folder",
+  "open": "Buksan",
+  "share": "Ibahagi",
+  "done": "Tapos",
+  "sales_export_data": "📊 Na-export na Sales Data",
+  "failed_export_csv": "Hindi na-export ang CSV: {}",
+  "export_data": "I-export ang Data",
+  "export": "I-export",
+
+  "record_count_single": "{} tala",
+  "record_count_plural": "{} mga tala",
+
+  "custom_range": "Pasadyang Saklaw",
+  "start_date": "Petsa ng Simula",
+  "end_date": "Petsa ng Wakas",
+  "apply_custom_range": "Ilapat ang Pasadyang Saklaw",
+
+  "select_month": "Pumili ng Buwan",
+  "select_year": "Pumili ng Taon",
+
+   "filter_by": "Salain ayon sa",
+  "filter_by_year": "Salain ang mga log ayon sa partikular na taon",
+  "filter_by_month": "Tingnan ang mga log para sa isang partikular na buwan",
+
+  "filter_by_quality": "Salain ayon sa Kalidad",
+  "high_grade": "Mataas na Kalidad",
+  "low_grade": "Mababang Kalidad",
+  "show_high_quality_logs": "Ipakita lamang ang mataas na kalidad na logs",
+  "show_low_quality_logs": "Ipakita lamang ang mababang kalidad na logs",
+
+   "select_date": "Pumili ng Petsa",
+    "filter": "Salain",
+  "logs_export_success": "Matagumpay na na-export ang sorting logs data.",
+  "logs_export_data": "📊 Logs Data",
+
+  "export_logs_description": "I-export ang iyong sorting logs data bilang isang file ng CSV at i-save ito direktang sa iyong storage ng telepono.",
+  "year_filter_label": "Taon: {}",
+
+   "cancel_batch_title": "Kanselahin ang Batch na Ito?",
+  "cancel_batch_message": "Sigurado ka bang gusto mong kanselahin ang mga record para sa {}?",
+  "cancel_batch_warning_partial": "⚠️ Paalala: May bahagi ng beans mula sa batch na ito ay naibenta na. Ang sistema ay babawiin lamang ang natitirang stock sa warehouse.",
+  "cancel_batch_warning_full": "Aalisin nito ang idinagdag na timbang mula sa kasalukuyang stock ng imbentaryo.",
+  "keep_batch": "Panatilihin ang Batch",
+  "confirm_cancel": "Oo, Kanselahin Ito",
+  "adjusting_inventory": "Inaayos ang inventory levels...",
+
+  "just_now": "Ngayon lang",
+  "today": "Ngayon",
+  "yesterday": "Kahapon",
+  "days_ago": "Nakalipas {} na araw",
+  "recently": "Kamakailan",
+
+  "total_weight": "Kabuuang Timbang: {}",
+
+  "calculate_price": "Kalkulahin ang Presyo",
+
+  "sold": "Nabenta",
+  "added": "Idinagdag",
+  "cancelled": "Nakansela"
+  
 }
 

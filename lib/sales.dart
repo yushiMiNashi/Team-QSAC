@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'dart:io';
 import 'package:csv/csv.dart';
-import 'package:file_picker/file_picker.dart';
+// import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:open_filex/open_filex.dart';
@@ -461,36 +461,9 @@ class _SalesPageState extends State<SalesPage> {
                             inv.availableGoodWeightKg.toStringAsFixed(1),
                         badWeight: inv.availableLowWeightKg.toStringAsFixed(1),
 
-                        // 2. Pass the dynamic live activity history values (+500g, -2kg, etc.)
-                        // goodHistoryValue: inv.goodHistoryValue,
-                        // badHistoryValue: inv.lowHistoryValue,
-
-                        // 3. Pass the relative timeline description texts (added today, sold yesterday, etc.)
-                        // goodHistoryDesc: inv.goodHistoryDesc,
-                        // badHistoryDesc: inv.lowHistoryDesc,
                       );
                     },
                   ),
-                  // const SizedBox(height: 20),
-
-                  // Modern Filter Bar
-                  // Row(
-                  //   children: [
-                  //     Expanded(
-                  //       child: GestureDetector(
-                  //         onTap: _showCustomDateRangePicker,
-                  //         child: Container(
-                  //             /* ... your existing filter UI code ... */),
-                  //       ),
-                  //     ),
-                  //     const SizedBox(width: 10),
-                  //     GestureDetector(
-                  //       onTap: _resetFilter,
-                  //       child: Container(
-                  //           /* ... your existing reset button code ... */),
-                  //     ),
-                  //   ],
-                  // ),
                 ],
               ),
             ),
@@ -546,7 +519,7 @@ class _SalesPageState extends State<SalesPage> {
       Expanded(
         child: _buildFilterButton(
                       // Show Month name or Year if selected, otherwise "Filter"
-                      label: _selectedMonth ?? _selectedYear ?? "Filter",
+                      label: _selectedMonth ?? _selectedYear ?? "filter".tr(),
                       isActive: isDateFiltered,
                       icon: Icons.tune_rounded,
                       onTap: () => _showFilterOptions(context),
@@ -575,7 +548,7 @@ class _SalesPageState extends State<SalesPage> {
       // QUALITY BUTTON
       Expanded(
         child: _buildFilterButton(
-                      label: _selectedQuality ?? "Quality",
+                      label: _selectedQuality ?? "quality".tr(),
                       isActive: _selectedQuality != null,
                       icon: Icons.grain_rounded,
                       onTap: () => _showQualityOptions(context),
@@ -915,41 +888,64 @@ const SizedBox(height: 15),
   
 
   void _showFilterOptions(BuildContext context) {
-    final PageController _pageController = PageController();
+    int currentPage = 0;
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) {
-        return StatefulBuilder(builder:   (BuildContext context, StateSetter setModalState) {
-          return Container(
-            margin: const EdgeInsets.all(16),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8F8F8),
-              borderRadius: BorderRadius.circular(30),
-            ),
-            // REDUCED HEIGHT: Change 0.5 to 0.4 for a more compact look
-            height: MediaQuery.of(context).size.height * 0.42,
-            child: Padding(
-              // SIDE PADDING: Adds space between the list cards and the container edge
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _buildMainMenu(_pageController),
-                  _buildYearSelectionPage(_pageController),
-                  _buildMonthSelectionPage(_pageController),
-                  _buildCustomPickerPage(
-                      _pageController, setModalState), // Add this new page
-                ],
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            void goToPage(int pageIndex) {
+              setModalState(() {
+                currentPage = pageIndex;
+              });
+            }
+
+            Widget _getActivePage() {
+              switch (currentPage) {
+                case 0:
+                  return _buildMainMenu(goToPage);
+                case 1:
+                  return _buildYearSelectionPage(goToPage);
+                case 2:
+                  return _buildMonthSelectionPage(goToPage);
+                case 3:
+                  return _buildCustomPickerPage(goToPage, setModalState);
+                default:
+                  return const SizedBox.shrink();
+              }
+            }
+
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: SafeArea(
+                child: Container(
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8F8F8),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeInOut,
+                        child: _getActivePage(),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          );
-        });
-        
+            );
+          },
+        );
       },
     );
   }
@@ -1044,7 +1040,7 @@ const SizedBox(height: 15),
                 Text(
                   date != null
                       ? "${date.month}/${date.day}/${date.year}"
-                      : "Select Date",
+                      : "select_date".tr(),
                   style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -1076,10 +1072,10 @@ const SizedBox(height: 15),
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildHandleBar(),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
                 child: Text(
-                  "Filter by Quality",
+                  "filter_by_quality".tr(),
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -1090,8 +1086,8 @@ const SizedBox(height: 15),
               // GOOD OPTION - Green Circle
               _buildQualityListCard(
                 color: const Color(0xFFD9A57E),
-                title: "Low Grade",
-                subtitle: "Show only high-quality logs",
+                title: "high_grade".tr(),
+                subtitle: "show_high_quality_logs".tr(),
                 onTap: () {
                   setState(() => _selectedQuality = "High Grade");
                   _applyFilter();
@@ -1104,8 +1100,8 @@ const SizedBox(height: 15),
               // BAD OPTION - Red Circle
               _buildQualityListCard(
                 color: const Color(0xFF5D3E2E),
-                title: "Low Grade",
-                subtitle: "Show only low-quality logs",
+                title: "low_grade".tr(),
+                subtitle: "show_low_quality_logs".tr(),
                 onTap: () {
                   setState(() => _selectedQuality = "Low Grade");
                   _applyFilter();
@@ -1186,202 +1182,176 @@ const SizedBox(height: 15),
     );
   }
 
-  Widget _buildMainMenu(PageController controller) {
+  Widget _buildMainMenu(Function(int) goToPage) {
     return Column(
-      mainAxisSize: MainAxisSize.min, // Content-hugging
+      mainAxisSize: MainAxisSize.min, // Dynamic content wrapping
       children: [
-        const SizedBox(height: 12),
+        const SizedBox(height: 0),
         _buildHandleBar(),
-        // Reduced vertical padding here
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 15),
-          child: Text("Filter by",
-              style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF3f2e26))),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          child: Text(
+            "filter_by".tr(),
+            style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF3f2e26)),
+          ),
         ),
-
         _buildFilterListCard(
           icon: Icons.calendar_today_rounded,
-          title: "Year",
-          subtitle: "Filter logs by a specific year",
-          onTap: () => controller.animateToPage(1,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut),
+          title: "Year".tr(),
+          subtitle: "filter_by_year".tr(),
+          onTap: () => goToPage(1), // Navigates to Year Page
         ),
-
-        const SizedBox(height: 8), // Smaller gaps between cards
-
+        const SizedBox(height: 8),
         _buildFilterListCard(
           icon: Icons.calendar_month_rounded,
-          title: "Month",
-          subtitle: "View logs for a particular month",
-          onTap: () => controller.animateToPage(2,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut),
+          title: "month".tr(),
+          subtitle: "filter_by_month".tr(),
+          onTap: () => goToPage(2), // Navigates to Month Page
         ),
-
         const SizedBox(height: 8),
-
-        // 3. Custom Range Card (The Missing Piece!)
         _buildFilterListCard(
           icon: Icons.date_range_rounded,
-          title: "Custom Range",
-          subtitle: "Select a start and end date",
-          onTap: () => controller.animateToPage(3,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut),
+          title: "custom_range".tr(),
+          subtitle: "select_date_range".tr(),
+          onTap: () => goToPage(3), // Navigates to Custom Date Range
         ),
       ],
     );
   }
 
 // --- Year Selection Page ---
-  Widget _buildYearSelectionPage(PageController controller) {
+  Widget _buildYearSelectionPage(Function(int) goToPage) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _buildSubPageHeader("Select Year", controller),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3, // 3 years per row
-              childAspectRatio: 2.2, // Rectangular shape
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-            ),
-            itemCount: _availableYears.length,
-            itemBuilder: (context, index) {
-              final year = _availableYears[index];
-              final isSelected = _selectedYear == year;
-
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedYear = year;
-                    _selectedMonth = null;
-                    _startDate = null;
-                    _endDate = null;
-                  });
-                  _applyFilter();
-                  Navigator.pop(context);
-                },
-                borderRadius: BorderRadius.circular(15),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF3f2e26)
-                          : Colors.grey.shade200,
-                    ),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                                color: const Color(0xFF3f2e26).withOpacity(0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 4))
-                          ]
-                        : [],
-                  ),
-                  child: Text(
-                    year,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color:
-                          isSelected ? Colors.white : const Color(0xFF3f2e26),
-                    ),
+        _buildSubPageHeader("select_year".tr(), goToPage),
+        GridView.builder(
+          shrinkWrap: true, // Caps the height to content limit
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            childAspectRatio: 2.2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: _availableYears.length,
+          itemBuilder: (context, index) {
+            final year = _availableYears[index];
+            final isSelected = _selectedYear == year;
+            return InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedYear = year;
+                  _selectedMonth = null;
+                  _startDate = null;
+                  _endDate = null;
+                });
+                _applyFilter();
+                Navigator.pop(context);
+              },
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF3f2e26)
+                        : Colors.grey.shade200,
                   ),
                 ),
-              );
-            },
-          ),
+                child: Text(
+                  year,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? Colors.white : const Color(0xFF3f2e26),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
   }
 
 // --- Month Selection Page ---
-  Widget _buildMonthSelectionPage(PageController controller) {
+  Widget _buildMonthSelectionPage(Function(int) goToPage) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _buildSubPageHeader("Select Month", controller),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              childAspectRatio: 2.0,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-            ),
-            itemCount: _monthNames.length,
-            itemBuilder: (context, index) {
-              final month = _monthNames[index];
-              final isSelected = _selectedMonth == month;
-
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedMonth = month;
-                    _startDate = null;
-                    _endDate = null;
-                  });
-                  _applyFilter();
-                  Navigator.pop(context);
-                },
-                borderRadius: BorderRadius.circular(15),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFF3f2e26)
-                          : Colors.grey.shade200,
-                    ),
-                  ),
-                  child: Text(
-                    month.substring(0, 3), // Show "Jan", "Feb", etc.
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color:
-                          isSelected ? Colors.white : const Color(0xFF3f2e26),
-                    ),
+        _buildSubPageHeader("select_month".tr(), goToPage),
+        GridView.builder(
+          shrinkWrap: true, // Caps the height to content limit
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            childAspectRatio: 2.0,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+          ),
+          itemCount: _monthNames.length,
+          itemBuilder: (context, index) {
+            final month = _monthNames[index];
+            final isSelected = _selectedMonth == month;
+            return InkWell(
+              onTap: () {
+                setState(() {
+                  _selectedMonth = month;
+                  _startDate = null;
+                  _endDate = null;
+                });
+                _applyFilter();
+                Navigator.pop(context);
+              },
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFF3f2e26) : Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF3f2e26)
+                        : Colors.grey.shade200,
                   ),
                 ),
-              );
-            },
-          ),
+                child: Text(
+                  month.substring(0, 3),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? Colors.white : const Color(0xFF3f2e26),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
   }
 
   Widget _buildCustomPickerPage(
-      PageController controller, StateSetter setModalState) {
-    // Check if both dates are selected to enable the button
+      Function(int) goToPage, StateSetter setModalState) {
     bool canApply = _startDate != null && _endDate != null;
-
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // 1. THIS ADDS YOUR HEADER (BACK ARROW & "CUSTOM RANGE" TEXT)
-        _buildSubPageHeader("Custom Range", controller),
-
-        // 2. THIS ADDS THE PADDING TO MATCH THE REST OF YOUR APP
+        _buildSubPageHeader("custom_range".tr(), goToPage),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 10),
-
-              // START DATE CARD
+              const SizedBox(height: 12),
               _buildDateInputCard(
-                label: "Start Date",
+                label: "start_date".tr(),
                 date: _startDate,
                 onTap: () async {
                   final DateTime? picked = await showDatePicker(
@@ -1397,16 +1367,13 @@ const SizedBox(height: 15),
                       _selectedYear = null;
                       _selectedMonth = null;
                     });
-                    setModalState(() {}); // Refreshes the popup instantly
+                    setModalState(() {});
                   }
                 },
               ),
-
               const SizedBox(height: 15),
-
-              // END DATE CARD
               _buildDateInputCard(
-                label: "End Date",
+                label: "end_date".tr(),
                 date: _endDate,
                 onTap: () async {
                   final DateTime? picked = await showDatePicker(
@@ -1420,41 +1387,42 @@ const SizedBox(height: 15),
                       _endDate = DateTime(
                           picked.year, picked.month, picked.day, 23, 59, 59);
                     });
-                    setModalState(() {}); // Refreshes the popup instantly
+                    setModalState(() {});
                   }
                 },
               ),
-
-              const SizedBox(height: 30),
-
-              // THE APPLY BUTTON
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        canApply ? const Color(0xFF3f2e26) : Colors.grey[300],
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15)),
-                    elevation: 0,
-                  ),
-                  onPressed: canApply
-                      ? () {
-                          _applyFilter();
-                          Navigator.pop(context);
-                        }
-                      : null,
-                  child: Text(
-                    "Apply Custom Range",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: canApply ? Colors.white : Colors.grey[600],
+              const SizedBox(height: 24),
+              SafeArea(
+                top: false,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          canApply ? const Color(0xFF3f2e26) : Colors.grey[300],
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15)),
+                      elevation: 0,
+                    ),
+                    onPressed: canApply
+                        ? () {
+                            _applyFilter();
+                            Navigator.pop(context);
+                          }
+                        : null,
+                    child: Text(
+                      "apply_custom_range".tr(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: canApply ? Colors.white : Colors.grey[600],
+                      ),
                     ),
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -1463,24 +1431,24 @@ const SizedBox(height: 15),
   }
 
 
-  Widget _buildSubPageHeader(String title, PageController controller) {
+  Widget _buildSubPageHeader(String title, Function(int) goToPage) {
     return Padding(
       padding: const EdgeInsets.all(15),
       child: Row(
         children: [
           IconButton(
             icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-            onPressed: () => controller.animateToPage(0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut),
+            onPressed: () =>
+                goToPage(0), // Returns directly back to menu index 0
           ),
           Expanded(
-            child: Text(title,
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
           ),
-          const SizedBox(width: 48), // Balancing spacer for the back button
+          const SizedBox(width: 48),
         ],
       ),
     );
@@ -1586,12 +1554,12 @@ Widget _buildRecordCountRow(int count) {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            // Pluralize automatically: "1 record" vs "5 records"
-            "$count ${count == 1 ? 'record' : 'records'}",
+            count == 1
+                ? "record_count_single".tr(args: [count.toString()])
+                : "record_count_plural".tr(args: [count.toString()]),
             style: TextStyle(
               color: Colors.grey.shade600,
               fontSize: 14,
-              // fontWeight: FontWeight.w500,
             ),
           ),
           GestureDetector(
@@ -1607,56 +1575,123 @@ Widget _buildRecordCountRow(int count) {
     );
   }
 
+  // 1. Smooth sliding confirmation sheet from the bottom for Sales Page
   Future<void> _showExportDialog() async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showModalBottomSheet<bool>(
       context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: const [
-              Icon(Icons.upload_file_rounded, color: Color(0xFF3f2e26)),
-              SizedBox(width: 10),
-              Text("Export Data"),
-            ],
-          ),
-          content: const Text(
-            "Export your sales data as a CSV file and share it with other apps.",
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF3f2e26),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Visual top anchor bar decoration
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 20), // FIXED: Uses .only constructor
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
-              icon: const Icon(Icons.download, color: Colors.white),
-              label: const Text("Export", style: TextStyle(color: Colors.white)),
-              onPressed: () => Navigator.pop(context, true),
+                
+                // Icon Header
+                const Icon(
+                  Icons.upload_file_rounded, 
+                  color: Color(0xFF3f2e26), 
+                  size: 45
+                ),
+                const SizedBox(height: 12),
+                
+                // Title
+                Text(
+                  "export_data".tr(),
+                  style: TextStyle(
+                    fontSize: 20, 
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF3f2e26),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                
+                // Content text description
+                Text(
+                  "export_data_description".tr(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: Colors.black54),
+                ),
+                const SizedBox(height: 24),
+                
+                // Navigation choice buttons rows
+                Row(
+                  children: [
+                    // Cancel Option button
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: Colors.grey.shade300),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(context, false),
+                        child: Text(
+                          "cancel".tr(),
+                          style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    
+                    // Main execution Brown Export Button
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF3f2e26),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: Text(
+                          "export".tr(),
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () => Navigator.pop(context, true),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
 
     if (confirm == true) {
-      _exportCsvFile();
+      _exportCsvFile(); 
     }
   }
 
+  // 2. Writes the sales map entries directly to the local folder pipeline
   Future<void> _exportCsvFile() async {
     try {
       List<List<dynamic>> rows = [];
 
-      // HEADER
+      // HEADER SETUP FOR SALES
       rows.add([
         "id",
         "date",
@@ -1667,7 +1702,7 @@ Widget _buildRecordCountRow(int count) {
         "quality",
       ]);
 
-      // DATA
+      // DATA MAPPING FOR SALES (Iterates maps instead of classes)
       for (var sale in SalesStorage().salesList) {
         rows.add([
           sale["id"] ?? "",
@@ -1682,9 +1717,8 @@ Widget _buildRecordCountRow(int count) {
 
       final csvData = const ListToCsvConverter().convert(rows);
 
-      // Downloads folder
+      // System device file system targeting
       Directory? downloadsDir;
-
       if (Platform.isAndroid) {
         downloadsDir = Directory('/storage/emulated/0/Download');
       } else {
@@ -1695,9 +1729,7 @@ Widget _buildRecordCountRow(int count) {
         await downloadsDir.create(recursive: true);
       }
 
-      final fileName =
-          "sales_export_${DateTime.now().millisecondsSinceEpoch}.csv";
-
+      final fileName = "sales_export_${DateTime.now().millisecondsSinceEpoch}.csv";
       final file = File(p.join(downloadsDir.path, fileName));
 
       await file.writeAsString(csvData);
@@ -1706,7 +1738,7 @@ Widget _buildRecordCountRow(int count) {
         throw Exception("CSV file was not created");
       }
 
-      // SUCCESS DIALOG
+      // SHOW COMPLETION DIALOG POPUP
       if (!mounted) return;
 
       showDialog(
@@ -1722,7 +1754,6 @@ Widget _buildRecordCountRow(int count) {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Success Icon
                   Container(
                     width: 80,
                     height: 80,
@@ -1736,33 +1767,18 @@ Widget _buildRecordCountRow(int count) {
                       size: 50,
                     ),
                   ),
-
                   const SizedBox(height: 20),
-
-                  // Title
-                  const Text(
-                    "Export Complete",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Subtitle
                   Text(
-                    "Sales data exported successfully.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey.shade600,
-                    ),
+                    "export_complete".tr(),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
-
+                  const SizedBox(height: 10),
+                  Text(
+                    "sales_export_success".tr(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                  ),
                   const SizedBox(height: 20),
-
-                  // File Path Card
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
@@ -1772,34 +1788,26 @@ Widget _buildRecordCountRow(int count) {
                     ),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.folder_rounded,
-                          color: Color(0xFF3f2e26),
-                        ),
-                        const SizedBox(width: 10),
+                        Icon(Icons.folder_rounded, color: Color(0xFF3f2e26)),
+                        SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            "Saved in Downloads folder",
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.grey.shade700,
-                            ),
+                            "saved_downloads_folder".tr(),
+                            style: TextStyle(fontSize: 13, color: Colors.black87),
                           ),
                         ),
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 24),
-
-                  // Buttons Row
                   Row(
                     children: [
-                      // Open Button
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 14),
+                            side: const BorderSide(color: Color(0xFF3f2e26)),
+                            foregroundColor: const Color(0xFF3f2e26),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1809,13 +1817,10 @@ Widget _buildRecordCountRow(int count) {
                             await OpenFilex.open(file.path);
                           },
                           icon: const Icon(Icons.folder_open),
-                          label: const Text("Open"),
+                          label: Text("open".tr()),
                         ),
                       ),
-
                       const SizedBox(width: 12),
-
-                      // Share Button
                       Expanded(
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
@@ -1830,22 +1835,22 @@ Widget _buildRecordCountRow(int count) {
                           onPressed: () async {
                             await Share.shareXFiles(
                               [XFile(file.path)],
-                              text: "📊 Sales Export Data",
+                              text: "sales_export_data".tr(),
                             );
                           },
                           icon: const Icon(Icons.share_rounded),
-                          label: const Text("Share"),
+                          label: Text("share".tr()),
                         ),
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 12),
-
-                  // Done Button
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text("Done"),
+                    child: Text(
+                      "done".tr(),
+                      style: TextStyle(color: Color(0xFF3f2e26), fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ],
               ),
@@ -1855,29 +1860,15 @@ Widget _buildRecordCountRow(int count) {
       );
     } catch (e) {
       debugPrint("CSV export error: $e");
-
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text("Failed to export CSV: $e"),
+          content: Text(
+            "failed_export_csv".tr(args: [e.toString()]),
+          ),
         ),
       );
     }
   }
-
-  // Color _getQualityColor(String? quality) {
-  //   switch (quality?.toLowerCase()) {
-  //     case 'good':
-  //     case 'premium':
-  //       return const Color(0xFFD9A57E); // Clean Green
-  //     case 'rejected':
-  //     case 'bad':
-  //       return const Color(0xFF3f2e26); // Soft Red
-  //     default:
-  //       return const Color(0xFFC9B7AB); // Default Warm Brown if empty
-  //   }
-  // }
-
 
 }

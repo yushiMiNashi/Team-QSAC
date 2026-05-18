@@ -150,6 +150,85 @@
   "select_date_range": "Pagpili og Petsa",
   "filter_by_date": "I-filter pinaagi sa Petsa",
   "total_sales_label": "KINATIBUK-ANG BALIGYA",
-  "select_range": "Pagpili og range"
+  "select_range": "Pagpili og range",
+
+  "high_grade_label": "High",
+  "low_grade_label": "Low",
+
+  "quality": "Kalidad",
+  "weight": "Timbang",
+  "error_enter_weight": "Palihog isulod ang timbang",
+  "error_enter_price": "Palihog isulod ang presyo",
+  "error_insufficient_stock": "Kulang ang stock! {weight}kg lang ang magamit.",
+  "day": "Adlaw",
+
+  "high_grade_beans_price": "Presyo sa High Grade nga Liso sa Kape",
+  "low_grade_beans_price": "Presyo sa Low Grade nga Liso sa Kape",
+  "error_enter_both_prices": "Palihog isulod ang presyo para sa duha ka kategorya.",
+  "prices_synced_cloud": "Na-sync na ang mga presyo sa cloud!",
+   "export_complete": "Nahuman ang Export",
+  "sales_export_success": "Malampusong na-export ang sales data.",
+  "saved_downloads_folder": "Nasave sa Downloads folder",
+  "open": "Ablihi",
+  "share": "I-share",
+  "done": "Human",
+  "sales_export_data": "📊 Na-export nga Sales Data",
+  "failed_export_csv": "Napakyas ang pag-export sa CSV: {}",
+
+  "export_data": "I-export ang Data",
+  "export_data_description": "I-export ang imong sales data isip CSV file ug diretsong i-save sa storage sa imong phone.",
+  "export": "I-export",
+
+   "record_count_single": "{} ka rekord",
+  "record_count_plural": "{} ka mga rekord",
+
+  "custom_range": "Custom nga Sakop",
+  "start_date": "Petsa sa Sugod",
+  "end_date": "Petsa sa Katapusan",
+  "apply_custom_range": "I-apply ang Custom nga Sakop",
+
+  "select_month": "Pili og Buwan",
+  "select_year": "Pili og Tuig",
+
+   "filter_by": "I-filter pinaagi sa",
+  "filter_by_year": "I-filter ang logs sa usa ka partikular nga tuig",
+  "filter_by_month": "Tan-awa ang logs sa usa ka partikular nga bulan",
+
+  "filter_by_quality": "I-filter pinaagi sa Kalidad",
+  "high_grade": "Taas nga Kalidad",
+  "low_grade": "Ubos nga Kalidad",
+  "show_high_quality_logs": "Ipakita lang ang taas nga kalidad nga logs",
+  "show_low_quality_logs": "Ipakita lang ang ubos nga kalidad nga logs",
+
+  "select_date": "Pili og Petsa",
+  "filter": "I-filter",
+
+  "logs_export_success": "Malampusong na-export ang sorting logs data.",
+  "logs_export_data": "📊 Logs Data",
+
+  "export_logs_description": "I-export ang imong sorting logs data isip CSV file ug diretsong i-save sa storage sa imong phone.",
+   "year_filter_label": "Tuig: {}",
+
+   "cancel_batch_title": "Kanselahon Kini nga Batch?",
+  "cancel_batch_message": "Sigurado ka nga gusto nimong kanselahon ang mga record para sa {}?",
+  "cancel_batch_warning_partial": "⚠️ Pahimangno: Ang pipila ka beans gikan niini nga batch naibenta na. Ang sistema mobalik lamang sa nahibilin sa bodega.",
+  "cancel_batch_warning_full": "Tangtangon niini ang gidugang nga timbang sa kasamtangang stock sa imbentaryo.",
+  "keep_batch": "Ipadayon ang Batch",
+  "confirm_cancel": "Oo, Kanselahon Kini",
+  "adjusting_inventory": "Giapod-apod ang inventory levels...",
+
+  "just_now": "Bag-o lang",
+  "today": "Karon",
+  "yesterday": "Kagahapon",
+  "days_ago": "{} ka adlaw ang milabay",
+  "recently": "Bag-o lang",
+
+  "total_weight": "Kabug-aton: {}",
+
+  "calculate_price": "Kalkulaha ang Presyo",
+
+  "sold": "Naibenta",
+  "added": "Gidugang",
+  "cancelled": "Nakansela"
 }
 

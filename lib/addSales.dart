@@ -112,6 +112,8 @@ class _AddSalesDialogState extends State<AddSalesDialog> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       elevation: 0,
       backgroundColor: Colors.transparent,
+      insetPadding:
+          const EdgeInsets.symmetric(horizontal: 20.0, vertical: 24.0),
       child: Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
@@ -146,7 +148,7 @@ class _AddSalesDialogState extends State<AddSalesDialog> {
               const SizedBox(height: 24),
 
               // Quality Selector
-              const Text("Quality",
+              Text("quality".tr(),
                   style: TextStyle(
                       fontWeight: FontWeight.w600, color: Colors.grey)),
               const SizedBox(height: 10),
@@ -164,10 +166,10 @@ class _AddSalesDialogState extends State<AddSalesDialog> {
               // Date Selection [cite: 22, 24]
               Row(
                 children: [
-                  _buildModernDropdown("Month", selectedMonth, 12,
+                  _buildModernDropdown("month".tr(), selectedMonth, 12,
                       (v) => setState(() => selectedMonth = v!)),
                   const SizedBox(width: 12),
-                  _buildModernDropdown("Day", selectedDate, 31,
+                  _buildModernDropdown("day".tr(), selectedDate, 31,
                       (v) => setState(() => selectedDate = v!)),
                 ],
               ),
@@ -178,7 +180,7 @@ _buildWeightFieldWithToggle(),
 
 const SizedBox(height: 16),
 _buildModernField(
-  label: "Price",
+  label: "price".tr(),
   controller: priceController,
   icon: Icons.payments_outlined,
   suffix: "PHP",
@@ -220,12 +222,13 @@ _buildModernField(
         borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          padding: const EdgeInsets.symmetric(
+              vertical: 12,
+              horizontal: 12), // Tightly adjusted horizontal padding
           decoration: BoxDecoration(
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              // Border turns into the brandColor when selected
               color: isSelected ? brandColor : Colors.grey[200]!,
               width: 2,
             ),
@@ -241,13 +244,22 @@ _buildModernField(
                   shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(
-                label.tr(),
-                style: TextStyle(
-                  // Text also matches the brandColor when selected
-                  color: isSelected ? brandColor : Colors.grey[500],
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              const SizedBox(
+                  width: 8), // Cleaned up layout spacing a little bit
+
+              // 🌟 FIX: Wrapped Text with Expanded to prevent right overflow issues!
+              Expanded(
+                child: Text(
+                  label.tr(),
+                  maxLines: 1, // Ensures it stays on one line
+                  overflow: TextOverflow
+                      .ellipsis, // Fades/dots out beautifully if text is too large
+                  style: TextStyle(
+                    color: isSelected ? brandColor : Colors.grey[500],
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontSize:
+                        13, // Slightly reduced to guarantee safety across small screen formats
+                  ),
                 ),
               ),
             ],
@@ -318,104 +330,6 @@ _buildModernField(
   );
 }
 
-  // Helper for Dropdowns
-  Widget _buildDropdown(
-      String label, int value, int count, ValueChanged<int?> onChanged) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label),
-          const SizedBox(height: 5),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey),
-                borderRadius: BorderRadius.circular(5)),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: value,
-                isExpanded: true,
-                items: List.generate(
-                    count,
-                    (i) => DropdownMenuItem(
-                        value: i + 1,
-                        child: Text((i + 1).toString().padLeft(2, '0')))),
-                onChanged: onChanged,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Helper for Input Fields
-  Widget _buildInputField({
-    required String label,
-    required TextEditingController controller,
-    required String suffix,
-    required bool isError,
-    String? errorText,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label),
-        const SizedBox(height: 5),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            border: Border.all(color: isError ? Colors.red : Colors.grey),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                      border: InputBorder.none, hintText: "0"),
-                ),
-              ),
-              Text(suffix, style: const TextStyle(fontWeight: FontWeight.w500)),
-            ],
-          ),
-        ),
-        if (isError)
-          Text(errorText ?? "",
-              style: const TextStyle(color: Colors.red, fontSize: 12)),
-      ],
-    );
-  }
-
-  Widget _buildQualityOption(String quality) {
-    bool isSelected = selectedQuality == quality;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => selectedQuality = quality),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF573826) : Colors.transparent,
-            border: Border.all(color: const Color(0xFF573826)),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            quality.tr(),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFF573826),
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildModernDropdown(
       String label, int value, int count, ValueChanged<int?> onChanged) {
     return Expanded(
@@ -460,8 +374,8 @@ _buildModernField(
       isPriceError = priceController.text.isEmpty;
 
       // Set the specific error text
-      kiloErrorText = isKiloError ? "Please enter weight" : null;
-      priceErrorText = isPriceError ? "Please enter price" : null;
+      kiloErrorText = isKiloError ? "error_enter_weight".tr() : null;
+      priceErrorText = isPriceError ? "error_enter_price".tr() : null;
     });
 
     // Stop the save process if there is an error [cite: 43]
@@ -487,8 +401,9 @@ _buildModernField(
       setState(() {
         isKiloError = true;
         // Nice readable error warning the user of specific constraints
-        kiloErrorText =
-            "Insufficient stock! Only ${maxAvailableWeight.toStringAsFixed(1)}kg available.";
+        kiloErrorText = "error_insufficient_stock".tr(
+          namedArgs: {'weight': maxAvailableWeight.toStringAsFixed(1)},
+        );
       });
       return; // Stop the code right here so it doesn't close or update!
     }
@@ -520,7 +435,7 @@ _buildModernField(
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text("Weight",
+        Text("weight".tr(),
             style: TextStyle(fontWeight: FontWeight.w600, color: Colors.grey)),
         const SizedBox(height: 8),
         Container(

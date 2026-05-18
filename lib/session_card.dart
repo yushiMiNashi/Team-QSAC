@@ -51,7 +51,7 @@ class SessionCard extends StatelessWidget {
 
     // 3. Formatter Rules
     final formattedTimestamp =
-        DateFormat('MM/dd/yyyy • h:mm a').format(session.timestamp.toLocal());
+        DateFormat('MM/dd/yyyy • h:mm').format(session.timestamp.toLocal());
     final priceFormatter = NumberFormat('#,##0', 'en_PH');
 
     final formattedGoodPrice = priceFormatter.format(calculatedGoodValue);

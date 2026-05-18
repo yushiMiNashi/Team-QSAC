@@ -67,7 +67,7 @@ class _MarketPricePageState extends State<MarketPricePage> {
 
     // 1. Validation
     if (goodValue.isEmpty || badValue.isEmpty) {
-      setState(() => _errorText = "Please enter prices for both categories.");
+      setState(() => _errorText = "error_enter_both_prices".tr());
       return;
     }
 
@@ -101,7 +101,7 @@ class _MarketPricePageState extends State<MarketPricePage> {
       FocusScope.of(context).unfocus();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Prices synced to cloud!")),
+         SnackBar(content: Text("prices_synced_cloud".tr())),
       );
     } catch (e) {
       // Offline / Error Fallback
@@ -150,7 +150,7 @@ class _MarketPricePageState extends State<MarketPricePage> {
 
             // --- GOOD QUALITY PRICE INPUT ---
             Text(
-              "High Grade Beans Price",
+              "high_grade_beans_price".tr(),
               style: const TextStyle(
                   fontSize: 15,
                   color: Colors.black54,
@@ -201,7 +201,7 @@ class _MarketPricePageState extends State<MarketPricePage> {
 
             // --- BAD QUALITY PRICE INPUT ---
             Text(
-              "Low Grade Beans Price",
+              "low_grade_beans_price".tr(),
               style: const TextStyle(
                   fontSize: 15,
                   color: Colors.black54,
