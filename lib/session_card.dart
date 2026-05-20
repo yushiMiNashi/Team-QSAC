@@ -136,7 +136,7 @@ class SessionCard extends StatelessWidget {
               _buildQualityRow(
                 color: goodColor,
                 label: 'High Grade',
-                weightText: _formatDynamicWeight(session.currentGoodWeight),
+                weightText: _formatDynamicWeight(displayGoodWeight),
                 estimatedPrice: formattedGoodPrice,
                 textColor: textDarkColor,
                 mutedColor: textMutedColor,
@@ -150,7 +150,7 @@ class SessionCard extends StatelessWidget {
               _buildQualityRow(
                 color: badColor,
                 label: 'Low Grade',
-                weightText: _formatDynamicWeight(session.currentLowWeight),
+                weightText: _formatDynamicWeight(displayLowWeight),
                 estimatedPrice: formattedBadPrice,
                 textColor: textDarkColor,
                 mutedColor: textMutedColor,

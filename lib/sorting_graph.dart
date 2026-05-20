@@ -52,13 +52,13 @@ class SortingGraphWidget extends StatelessWidget {
     for (var session in sessions) {
       final dateKey = DateFormat('yyyy-MM-dd').format(session.timestamp);
       if (dailyMap.containsKey(dateKey)) {
-        dailyMap[dateKey]!.totalGoodWeight += session.currentGoodWeight;
-        dailyMap[dateKey]!.totalLowWeight += session.currentLowWeight;
+        dailyMap[dateKey]!.totalGoodWeight += session.currentGoodWeight.abs();
+        dailyMap[dateKey]!.totalLowWeight += session.currentLowWeight.abs();
       } else {
         dailyMap[dateKey] = DailySortingData(
           date: session.timestamp,
-          totalGoodWeight: session.currentGoodWeight,
-          totalLowWeight: session.currentLowWeight,
+          totalGoodWeight: session.currentGoodWeight.abs(),
+          totalLowWeight: session.currentLowWeight.abs(),
         );
       }
     }

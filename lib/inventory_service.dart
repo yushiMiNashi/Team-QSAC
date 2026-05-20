@@ -100,16 +100,23 @@ class InventoryService extends ChangeNotifier {
     String? referenceId,
   }) async {
     try {
-      await _supabase.from('bean_inventory_logs').insert({
+
+      print(
+          "🚀 ATTEMPTING DB INSERT: grade=$grade, weight=$weightChange, ref=$referenceId");
+      final response = await _supabase.from('bean_inventory_logs').insert({
         'grade': grade,
         'weight_change': weightChange,
         'action_type': actionType,
         'reference_id': referenceId,
-      });
+      }).select();
+
+      print("✅ DB INSERT SUCCESS: ${response}");
 
       // Refresh calculations right away
       await refreshInventory();
     } catch (e) {
+
+      print("❌ DATABASE CRASHED ON INSERT LOG: $e");
       print("Error logging inventory item: $e");
       rethrow;
     }

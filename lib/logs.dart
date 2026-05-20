@@ -532,27 +532,34 @@ class _LogsPageState extends State<LogsPage> {
                           ? MainAxisAlignment.spaceBetween
                           : MainAxisAlignment.center,
                       children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.tune_rounded,
-                              size: 18,
-                              color: isFiltered
-                                  ? Colors.white
-                                  : const Color(0xFF3f2e26),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              filterLabel,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.tune_rounded,
+                                size: 18,
                                 color: isFiltered
                                     ? Colors.white
                                     : const Color(0xFF3f2e26),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  filterLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: isFiltered
+                                        ? Colors.white
+                                        : const Color(0xFF3f2e26),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
 
                         // The 'x' icon only appears and takes up space when filtered

@@ -150,6 +150,7 @@ class SortingService with ChangeNotifier {
   String? _lastStatus;
 
   final Set<String> _loggedBatchRefs = {};
+  final Set<int> _processedCompletedBatchIds = {};
 
   static const String _cacheKey = 'cached_sorting_sessions';
 
@@ -372,8 +373,6 @@ class SortingService with ChangeNotifier {
         .eq('device_id', deviceId)
         .order('created_at', ascending: false)
         .listen((List<Map<String, dynamic>> data) async {
-          // 1. If the remote database stream is completely empty,
-          // it means all batches for this device were deleted!
           if (data.isEmpty) {
             sessions.clear();
             await _saveToCache();
@@ -381,14 +380,8 @@ class SortingService with ChangeNotifier {
             return;
           }
 
-          // ================================================================
-          // ✅ FIX MANUAL DELETIONS: Compare local list with server realities
-          // ================================================================
           final Set<int> remoteIds =
               data.map((row) => row['id'] as int).toSet();
-
-          // If a session exists on the UI screen but is missing from the
-          // incoming database server list, wipe it out immediately!
           sessions.removeWhere(
               (localSession) => !remoteIds.contains(localSession.id));
 
@@ -412,24 +405,22 @@ class SortingService with ChangeNotifier {
           }
           _lastStatus = currentStatus;
 
-          // Sync sessions list
-          // Sync sessions list
+          // Sync sessions list and process inventory logging
           for (var row in data) {
             final int remoteId = row['id'] as int;
             final String? weightStatus = row['weight_status'];
+            final String status = row['status'] ?? '';
 
-            // ✅ FIX: If the remote database says this row is voided,
-            // remove it from local state if it exists, and skip adding it.
             if (weightStatus == 'void') {
               sessions.removeWhere((s) => s.id == remoteId);
-              continue; // Skip processing this row any further
+              continue;
             }
 
+            // Update local state list
             final index = sessions.indexWhere((s) => s.id == remoteId);
-
             if (index != -1) {
               final updatedSession = SortingSession.fromSupabase(row);
-              if (row['status'] != 'sorting') {
+              if (status != 'sorting') {
                 updatedSession.currentGoodCount = row['good_count'] ?? 0;
                 updatedSession.currentLowCount = row['bad_count'] ?? 0;
               } else {
@@ -442,39 +433,39 @@ class SortingService with ChangeNotifier {
             } else {
               sessions.add(SortingSession.fromSupabase(row));
             }
-          }
-          notifyListeners();
 
-          // Handle active sorting counter or completed inventory log
-          // Handle active sorting counter or completed inventory log
-          final newestRow = data.first;
-          final String? newestWeightStatus =
-              newestRow['weight_status']; // 🌟 Track this variable
+            print(
+                "🔍 Stream read row #$remoteId - Status: $status, Good Weight: ${row['weight_good_total']}");
 
-          if (newestRow['status'] == 'sorting') {
-            listenToActiveCounts(newestRow['id'].toString());
-          }
-          // ✅ FIX: Only auto-log inventory additions if the batch is NOT voided!
-          else if (newestRow['status'] == 'completed' &&
-              newestWeightStatus != 'void') {
-            _summarySubscription?.cancel();
-            _summarySubscription = null;
+            // ================================================================
+            // ✨ INVENTORY LOGGING ENGINE FIX
+            // ================================================================
+            if (status == 'completed') {
 
-            final String batchRef = 'batch_${newestBatch['id']}';
+              if (_processedCompletedBatchIds.contains(remoteId)) {
+                continue;
+              }
 
-            // Skip entirely if already logged in this active app session runtime
-            if (!_loggedBatchRefs.contains(batchRef)) {
-              final double goodKg = (double.tryParse(
-                          newestBatch['weight_good_total']?.toString() ??
-                              '0') ??
+              // 🔒 CIRCUIT BREAKER STEP 2: Lock this ID instantly before any 'await' calls
+              _processedCompletedBatchIds.add(remoteId);
+
+              final String batchRef = 'batch_$remoteId';
+
+              // 1. Calculate using 'row' data directly instead of 'newestBatch'
+              final double rawGoodKg = (double.tryParse(
+                          row['weight_good_total']?.toString() ?? '0') ??
                       0.0) /
                   1000.0;
-              final double lowKg = (double.tryParse(
-                          newestBatch['weight_bad_total']?.toString() ?? '0') ??
+              final double rawLowKg = (double.tryParse(
+                          row['weight_bad_total']?.toString() ?? '0') ??
                       0.0) /
                   1000.0;
 
-              // Check DB for cross-session safety constraints
+              // 2. Safely transform any negative weights into positive numbers
+              final double goodKg = rawGoodKg.abs();
+              final double lowKg = rawLowKg.abs();
+
+              // 3. Query the database to see if this batch reference log already exists
               final existing = await supabase
                   .from('bean_inventory_logs')
                   .select('id')
@@ -482,11 +473,12 @@ class SortingService with ChangeNotifier {
                   .limit(1)
                   .maybeSingle();
 
+              // If it does not exist in the database log, save it!
               if (existing == null) {
                 if (goodKg > 0) {
                   await InventoryService.instance.addInventoryLog(
                     grade: 'good',
-                    weightChange: goodKg,
+                    weightChange: goodKg, // Saved as absolute positive value
                     actionType: 'sorting_addition',
                     referenceId: batchRef,
                   );
@@ -494,16 +486,23 @@ class SortingService with ChangeNotifier {
                 if (lowKg > 0) {
                   await InventoryService.instance.addInventoryLog(
                     grade: 'low',
-                    weightChange: lowKg,
+                    weightChange: lowKg, // Saved as absolute positive value
                     actionType: 'sorting_addition',
                     referenceId: batchRef,
                   );
                 }
               }
-
-              // Mark as logged locally
-              _loggedBatchRefs.add(batchRef);
             }
+          }
+
+          notifyListeners();
+
+          // Keep stream subscription active during runtime active sortings
+          if (newestBatch['status'] == 'sorting') {
+            listenToActiveCounts(newestBatch['id'].toString());
+          } else {
+            _summarySubscription?.cancel();
+            _summarySubscription = null;
           }
 
           _saveToCache();

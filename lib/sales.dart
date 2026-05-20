@@ -1463,8 +1463,7 @@ const SizedBox(height: 15),
 }) {
   final activeColor = const Color(0xFF3f2e26);
 
-  return Expanded(
-    child: InkWell(
+  return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -1475,55 +1474,42 @@ const SizedBox(height: 15),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: activeColor.withOpacity(0.1)),
         ),
-        child: Row(
-          // CENTER when default, START when filtered
-          mainAxisAlignment: isActive ? MainAxisAlignment.start : MainAxisAlignment.center,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            Icon(
-              icon,
-              size: 18,
-              color: isActive ? Colors.white : activeColor,
-            ),
-            const SizedBox(width: 8),
-            
-            // Text logic
-            isActive 
-              ? Expanded( // Expanded pushes the 'X' to the far right
+            // MAIN CONTENT (icon + text)
+            Row(
+              mainAxisAlignment:
+                  isActive ? MainAxisAlignment.start : MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: isActive ? Colors.white : activeColor,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
                   child: Text(
                     label,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14, 
-                      fontWeight: FontWeight.bold, 
-                      color: Colors.white
+                    textAlign: isActive ? TextAlign.start : TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: isActive ? Colors.white : activeColor,
                     ),
                   ),
-                )
-              : Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14, 
-                    fontWeight: FontWeight.bold, 
-                    color: activeColor
-                  ),
                 ),
+              ],
+            ),
 
-            // Plain 'X' button (no background circle)
+            // X BUTTON (always pinned right)
             if (isActive)
-                GestureDetector(
-                  onTap: () {
-                    // Fixed: Removed "onClear:" syntax error
-                    setState(() {
-                      _selectedYear = null;
-                      _selectedMonth = null;
-                      _startDate = null;
-                      _endDate = null;
-                      _selectedQuality = null;
-                    });
-                    _applyFilter(); // Move this outside or inside setState
-                    
-                  },
-                
+              Positioned(
+                right: 8,
+                child: GestureDetector(
+                  onTap: onClear,
                   child: Container(
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
@@ -1537,11 +1523,11 @@ const SizedBox(height: 15),
                     ),
                   ),
                 ),
+              ),
           ],
         ),
       ),
-    ),
-  );
+    );
 }
 
 Widget _buildRecordCountRow(int count) {
