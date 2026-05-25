@@ -120,8 +120,10 @@ class _SalesPageState extends State<SalesPage> {
       _selectedYear != null ||
       _selectedMonth != null ||
       (_startDate != null && _endDate != null);
-  
-  bool get isAnyFilterActive => isDateFiltered || _selectedQuality != null;
+
+  bool get isAnyFilterActive =>
+      (isDateFiltered || _selectedQuality != null) &&
+      !_isCompareMode; // Updated to respect comparison exclusivity
   // --- State Variables ---
   int _selectedIndex = 2;
   final List<Map<String, String>> _salesList = SalesStorage().salesList;
@@ -134,14 +136,16 @@ class _SalesPageState extends State<SalesPage> {
   String? _selectedMonth;
   String? _selectedYear;
 
+  bool _isCompareMode = false;
+  String? _compareMonthA; // e.g. "05-2026"
+  String? _compareMonthB; // e.g. "06-2026"
+
   // Inside _AddSalesDialogState
   int selectedMonth = DateTime.now().month;
   int selectedDate = DateTime.now().day;
   int selectedYear = DateTime.now().year; // Rename or use this for selection
 
-  final List<String> _availableYears = [
-    "2026"
-  ]; // Add yours here
+  final List<String> _availableYears = ["2026"]; // Add yours here
   final List<String> _monthNames = [
     "January",
     "February",
@@ -166,6 +170,30 @@ class _SalesPageState extends State<SalesPage> {
   List<String> get months => List.generate(
       12, (i) => tr('months.${i + 1}')); // Fetch current localized months
 
+  List<String> get _availableMonthKeys {
+    if (_salesList.isEmpty) return [];
+    final keys = _salesList
+        .map((sale) {
+          final dateStr = sale['date'];
+          if (dateStr == null) return "";
+          final d = DateTime.tryParse(dateStr);
+          if (d == null) return "";
+          return "${d.month.toString().padLeft(2, '0')}-${d.year}";
+        })
+        .where((element) => element.isNotEmpty)
+        .toSet()
+        .toList();
+
+    keys.sort((a, b) {
+      final aParts = a.split('-');
+      final bParts = b.split('-');
+      final aDate = DateTime(int.parse(aParts[1]), int.parse(aParts[0]));
+      final bDate = DateTime(int.parse(bParts[1]), int.parse(bParts[0]));
+      return bDate.compareTo(aDate); // Descending order
+    });
+    return keys;
+  }
+
   // --- Lifecycle ---
   @override
   void initState() {
@@ -189,9 +217,6 @@ class _SalesPageState extends State<SalesPage> {
       }
     });
   }
-  
-
-  
 
   // --- Logic: Add / Delete / Filter ---
   Future<void> _openAddDialog() async {
@@ -219,7 +244,6 @@ class _SalesPageState extends State<SalesPage> {
           years.add(year);
           years.sort((a, b) => b.compareTo(a));
         }
-        
       });
       // Saves the updated central storage to the device
       await SalesStorage().saveSales();
@@ -254,8 +278,6 @@ class _SalesPageState extends State<SalesPage> {
       }
     }
   }
-
-  
 
   Future<bool> _showDeleteDialog(BuildContext context) async {
     final result = await showDialog<bool>(
@@ -310,6 +332,7 @@ class _SalesPageState extends State<SalesPage> {
   }
 
   void _applyFilter() {
+    if (_isCompareMode) return;
     setState(() {
       _filteredSales = SalesStorage().salesList.where((sale) {
         final dateStr = sale['date'];
@@ -322,16 +345,19 @@ class _SalesPageState extends State<SalesPage> {
         // 1. ADD THIS: Check for Custom Date Range
         if (_startDate != null && _endDate != null) {
           // Normalize to midnight for fair comparison
-          final start = DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
-          final end = DateTime(_endDate!.year, _endDate!.month, _endDate!.day, 23, 59, 59);
-          
+          final start =
+              DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
+          final end = DateTime(
+              _endDate!.year, _endDate!.month, _endDate!.day, 23, 59, 59);
+
           if (saleDate.isBefore(start) || saleDate.isAfter(end)) {
             matchesDate = false;
           }
-        } 
+        }
         // 2. Only check Month/Year if NO custom range is active
         else if (_selectedMonth != null || _selectedYear != null) {
-          if (_selectedYear != null && saleDate.year.toString() != _selectedYear) {
+          if (_selectedYear != null &&
+              saleDate.year.toString() != _selectedYear) {
             matchesDate = false;
           }
           if (_selectedMonth != null) {
@@ -352,8 +378,6 @@ class _SalesPageState extends State<SalesPage> {
       }).toList();
     });
   }
-
-
 
   // --- Navigation Logic ---
   void _onItemTapped(int index) async {
@@ -401,9 +425,6 @@ class _SalesPageState extends State<SalesPage> {
     if (mounted) setState(() => _selectedIndex = index);
   }
 
-  
-
-
   // --- UI Build ---
   @override
   Widget build(BuildContext context) {
@@ -438,8 +459,6 @@ class _SalesPageState extends State<SalesPage> {
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Column(
-          
-
           // NO padding here
           children: [
             const SizedBox(height: 15),
@@ -448,7 +467,16 @@ class _SalesPageState extends State<SalesPage> {
               padding: const EdgeInsets.symmetric(horizontal: 15.0),
               child: Column(
                 children: [
-                  SalesGraphWidget(salesList: _filteredSales, maxY: 5000),
+                  SalesGraphWidget(
+                    salesList: _isCompareMode
+                        ? SalesStorage().salesList
+                        : _filteredSales,
+                    maxY: 5000,
+                    compareMonthA:
+                        _compareMonthA, // Make sure to add these fields into SalesGraphWidget
+                    compareMonthB:
+                        _compareMonthB, // exactly how SortingGraphWidget processes them
+                  ),
                   const SizedBox(height: 15),
                   ListenableBuilder(
                     listenable: InventoryService.instance,
@@ -460,7 +488,6 @@ class _SalesPageState extends State<SalesPage> {
                         goodWeight:
                             inv.availableGoodWeightKg.toStringAsFixed(1),
                         badWeight: inv.availableLowWeightKg.toStringAsFixed(1),
-
                       );
                     },
                   ),
@@ -512,59 +539,65 @@ class _SalesPageState extends State<SalesPage> {
             // --- NEW: Filter and Quality Buttons (Row) ---
             // --- NEW: Logs-Style Filter and Quality Row ---
             Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 15.0),
-  child: Row(
-    children: [
-      // FILTER BUTTON
-      Expanded(
-        child: _buildFilterButton(
-                      // Show Month name or Year if selected, otherwise "Filter"
-                      label: _selectedMonth ?? _selectedYear ?? "filter".tr(),
-                      isActive: isDateFiltered,
-                      icon: Icons.tune_rounded,
-                      onTap: () => _showFilterOptions(context),
-                      onClear: () {
-                        setState(() {
-                          _selectedYear = null;
-                          _selectedMonth = null;
-                          _startDate = null;
-                          _endDate = null;
-                          _applyFilter();
-                        });
-                      },
+              padding: const EdgeInsets.symmetric(horizontal: 15.0),
+              child: Column(
+                children: [
+                  _buildCompareButton(), // Add Comparison Toggle UI
+                  const SizedBox(height: 10),
+
+                  // Mutually exclusive switch control
+                  if (!_isCompareMode)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildFilterButton(
+                            label: _selectedMonth ??
+                                _selectedYear ??
+                                "filter".tr(),
+                            isActive: isDateFiltered,
+                            icon: Icons.tune_rounded,
+                            onTap: () => _showFilterOptions(context),
+                            onClear: () {
+                              setState(() {
+                                _selectedYear = null;
+                                _selectedMonth = null;
+                                _startDate = null;
+                                _endDate = null;
+                                _applyFilter();
+                              });
+                            },
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Container(
+                              width: 1.3,
+                              height: 25,
+                              color: Colors.grey.withOpacity(0.3)),
+                        ),
+                        Expanded(
+                          child: _buildFilterButton(
+                            label: _selectedQuality ?? "quality".tr(),
+                            isActive: _selectedQuality != null,
+                            icon: Icons.grain_rounded,
+                            onTap: () => _showQualityOptions(context),
+                            onClear: () {
+                              setState(() {
+                                _selectedQuality = null;
+                                _applyFilter();
+                              });
+                            },
+                          ),
+                        ),
+                      ],
                     ),
-      ),
+                  if (_isCompareMode)
+                    _buildComparisonCard(), // Add Comparison Summary View
+                ],
+              ),
+            ),
 
-      Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Container(
-                      width: 1.3,
-                      height: 25, // Height of the floating vertical line
-                      color: Colors.grey.withOpacity(0.3),
-                    ),
-                  ),
-
-
-      // QUALITY BUTTON
-      Expanded(
-        child: _buildFilterButton(
-                      label: _selectedQuality ?? "quality".tr(),
-                      isActive: _selectedQuality != null,
-                      icon: Icons.grain_rounded,
-                      onTap: () => _showQualityOptions(context),
-                      onClear: () {
-                        setState(() {
-                          _selectedQuality = null;
-                          _applyFilter();
-                        });
-                      },
-                    ),
-      ),
-    ],
-  ),
-),
-
-const SizedBox(height: 15),
+            const SizedBox(height: 15),
 
 // Add a divider if you want it to look exactly like the image
             Padding(
@@ -595,16 +628,18 @@ const SizedBox(height: 15),
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 24.0),
-  child: Text(
-    monthYear, // Your variable for the "May 2026" text
-    style: const TextStyle(
-      fontSize: 14,
-      // fontWeight: FontWeight.bold,
-      color: Colors.black54, // Or whatever color style you are using
-    ),
-  ),
-),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 24.0),
+                              child: Text(
+                                monthYear, // Your variable for the "May 2026" text
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  // fontWeight: FontWeight.bold,
+                                  color: Colors
+                                      .black54, // Or whatever color style you are using
+                                ),
+                              ),
+                            ),
                             ...sales
                                 .map((sale) => _buildSaleCard(sale))
                                 .toList(),
@@ -628,7 +663,8 @@ const SizedBox(height: 15),
         iconSize: 27,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.description), label: 'Reports'),
           BottomNavigationBarItem(
               icon: Icon(Icons.attach_money), label: 'Sales'),
           BottomNavigationBarItem(
@@ -647,6 +683,431 @@ const SizedBox(height: 15),
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
+    );
+  }
+
+  Widget _buildCompareButton() {
+    return InkWell(
+      onTap: _isCompareMode
+          ? () {
+              setState(() {
+                _isCompareMode = false;
+                _compareMonthA = null;
+                _compareMonthB = null;
+              });
+              _applyFilter();
+            }
+          : () => _showCompareModal(),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: _isCompareMode ? const Color(0xFF3f2e26) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF3f2e26).withOpacity(0.15)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              _isCompareMode
+                  ? Icons.close_rounded
+                  : Icons.compare_arrows_rounded,
+              size: 18,
+              color: _isCompareMode ? Colors.white : const Color(0xFF3f2e26),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              _isCompareMode
+                  ? "${_keyToDisplayLabel(_compareMonthA!)} vs ${_keyToDisplayLabel(_compareMonthB!)}"
+                  : "compare_months".tr(),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: _isCompareMode ? Colors.white : const Color(0xFF3f2e26),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCompareModal() {
+    String? tempA = _compareMonthA;
+    String? tempB = _compareMonthB;
+    final keys = _availableMonthKeys;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            bool canApply = tempA != null && tempB != null && tempA != tempB;
+            return SafeArea(
+              child: Container(
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8F8F8),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    Text(
+                      "compare_months".tr(),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF3f2e26),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    _buildMonthPickerDropdown(
+                      label: "month_a".tr(),
+                      value: tempA,
+                      keys: keys,
+                      onChanged: (val) => setModalState(() => tempA = val),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(child: Divider()),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text("vs",
+                              style: TextStyle(
+                                  color: Colors.grey.shade500,
+                                  fontWeight: FontWeight.bold)),
+                        ),
+                        const Expanded(child: Divider()),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildMonthPickerDropdown(
+                      label: "month_b".tr(),
+                      value: tempB,
+                      keys: keys,
+                      onChanged: (val) => setModalState(() => tempB = val),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: canApply
+                              ? const Color(0xFF3f2e26)
+                              : Colors.grey[300],
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15)),
+                          elevation: 0,
+                        ),
+                        onPressed: canApply
+                            ? () {
+                                setState(() {
+                                  _isCompareMode = true;
+                                  _compareMonthA = tempA;
+                                  _compareMonthB = tempB;
+                                  // Clear normal filter views
+                                  _selectedYear = null;
+                                  _selectedMonth = null;
+                                  _startDate = null;
+                                  _endDate = null;
+                                  _selectedQuality = null;
+                                });
+                                Navigator.pop(context);
+                              }
+                            : null,
+                        child: Text(
+                          "compare_months".tr(),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: canApply ? Colors.white : Colors.grey[600],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildMonthPickerDropdown({
+    required String label,
+    required String? value,
+    required List<String> keys,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF3f2e26).withOpacity(0.12)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          hint: Text(label,
+              style: TextStyle(color: Colors.grey.shade400, fontSize: 15)),
+          value: value,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded,
+              color: Color(0xFF3f2e26)),
+          items: keys
+              .map((key) => DropdownMenuItem(
+                    value: key,
+                    child: Text(
+                      _keyToDisplayLabel(key),
+                      style: const TextStyle(
+                          color: Color(0xFF3f2e26),
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ))
+              .toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComparisonCard() {
+    if (_compareMonthA == null || _compareMonthB == null) {
+      return const SizedBox();
+    }
+
+    final totalsA = _getMonthTotals(_compareMonthA!);
+    final totalsB = _getMonthTotals(_compareMonthB!);
+
+    final formatter = NumberFormat('#,##0', 'en_PH');
+
+    String fmt(double value) {
+      // If value is large, assume grams
+      if (value >= 100) {
+        final kg = value / 1000;
+
+        return kg % 1 == 0
+            ? '${kg.toStringAsFixed(0)} kg'
+            : '${kg.toStringAsFixed(1)} kg';
+      }
+
+      // Otherwise assume already kilograms
+      if (value < 1) {
+        return '${(value * 1000).toStringAsFixed(0)} g';
+      }
+
+      return value % 1 == 0
+          ? '${value.toStringAsFixed(0)} kg'
+          : '${value.toStringAsFixed(1)} kg';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFF3f2e26).withOpacity(0.08),
+        ),
+      ),
+      child: Column(
+        children: [
+          // ── Month Headers ──
+          Container(
+            decoration: const BoxDecoration(
+              color: Color(0xFF3f2e26),
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(12),
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _keyToDisplayLabel(_compareMonthA!),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 20,
+                  color: Colors.white24,
+                ),
+                Expanded(
+                  child: Text(
+                    _keyToDisplayLabel(_compareMonthB!),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ── High Grade ──
+          _buildGradeLabel(
+            color: const Color(0xFFD9A780),
+            label: "high_grade".tr(),
+          ),
+
+          _buildValueRow(
+            leftWeight: fmt(totalsA['good']!),
+            leftValue: "₱${formatter.format(totalsA['goodValue']!)}",
+            rightWeight: fmt(totalsB['good']!),
+            rightValue: "₱${formatter.format(totalsB['goodValue']!)}",
+          ),
+
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: const Color(0xFFF0F0F0),
+          ),
+
+          // ── Low Grade ──
+          _buildGradeLabel(
+            color: const Color(0xFF5D3E2E),
+            label: "low_grade".tr(),
+          ),
+
+          _buildValueRow(
+            leftWeight: fmt(totalsA['low']!),
+            leftValue: "₱${formatter.format(totalsA['lowValue']!)}",
+            rightWeight: fmt(totalsB['low']!),
+            rightValue: "₱${formatter.format(totalsB['lowValue']!)}",
+          ),
+
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGradeLabel({
+    required Color color,
+    required String label,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1A1A1A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildValueRow({
+    required String leftWeight,
+    required String leftValue,
+    required String rightWeight,
+    required String rightValue,
+  }) {
+    Widget cell(String weight, String value) {
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8F9FA),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "total_weight_label".tr(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey.shade400,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  weight,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  "total_value_label".tr(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey.shade400,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF347A5C),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        cell(leftWeight, leftValue),
+        cell(rightWeight, rightValue),
+      ],
     );
   }
 
@@ -677,10 +1138,12 @@ const SizedBox(height: 15),
     Color badgeTextColor = Colors.white;
     final String lowQuality = quality.toLowerCase();
 
-    if (lowQuality.contains('good') || lowQuality.contains('High Grade'.toLowerCase())) {
+    if (lowQuality.contains('good') ||
+        lowQuality.contains('High Grade'.toLowerCase())) {
       badgeBgColor = const Color(0xFFD3A280);
       badgeTextColor = Colors.white;
-    } else if (lowQuality.contains('bad') || lowQuality.contains('Low Grade'.toLowerCase())) {
+    } else if (lowQuality.contains('bad') ||
+        lowQuality.contains('Low Grade'.toLowerCase())) {
       badgeBgColor = const Color(0xFF4A3325);
       badgeTextColor = Colors.white;
     }
@@ -822,6 +1285,7 @@ const SizedBox(height: 15),
       ),
     );
   }
+
   // --- Helper: Open Edit Dialog ---
   Future<void> _openEditDialog(Map<String, String> sale) async {
     final result = await showDialog<Map<String, String>>(
@@ -885,7 +1349,59 @@ const SizedBox(height: 15),
     }
   }
 
-  
+// Helper method to convert "MM-YYYY" keys into localized display formats like "Mayo 2026"
+  String _keyToDisplayLabel(String key) {
+    final parts = key.split('-');
+    final month = int.parse(parts[0]);
+    final year = parts[1];
+    return "${tr('months.$month')} $year";
+  }
+
+  // Calculate high grade weight, low grade weight, and estimated value totals for a specified month key
+  Map<String, double> _getMonthTotals(String monthKey) {
+    final parts = monthKey.split('-');
+    final month = int.parse(parts[0]);
+    final year = int.parse(parts[1]);
+
+    final matched = _salesList.where((sale) {
+      final dateStr = sale['date'];
+      if (dateStr == null) return false;
+
+      final d = DateTime.tryParse(dateStr);
+      if (d == null) return false;
+
+      return d.month == month && d.year == year;
+    }).toList();
+
+    double highWeight = 0;
+    double lowWeight = 0;
+
+    double highValue = 0;
+    double lowValue = 0;
+
+    for (var sale in matched) {
+      final weight = double.tryParse(sale['kilo'] ?? '0') ?? 0.0;
+
+      final price = double.tryParse(sale['price'] ?? '0') ?? 0.0;
+
+      final quality = sale['quality'] ?? 'High Grade';
+
+      if (quality == 'High Grade') {
+        highWeight += weight;
+        highValue += price;
+      } else {
+        lowWeight += weight;
+        lowValue += price;
+      }
+    }
+
+    return {
+      'good': highWeight,
+      'low': lowWeight,
+      'goodValue': highValue,
+      'lowValue': lowValue,
+    };
+  }
 
   void _showFilterOptions(BuildContext context) {
     int currentPage = 0;
@@ -1430,7 +1946,6 @@ const SizedBox(height: 15),
     );
   }
 
-
   Widget _buildSubPageHeader(String title, Function(int) goToPage) {
     return Padding(
       padding: const EdgeInsets.all(15),
@@ -1455,15 +1970,15 @@ const SizedBox(height: 15),
   }
 
   Widget _buildFilterButton({
-  required String label,
-  required bool isActive,
-  required IconData icon,
-  required VoidCallback onTap,
-  required VoidCallback onClear,
-}) {
-  final activeColor = const Color(0xFF3f2e26);
+    required String label,
+    required bool isActive,
+    required IconData icon,
+    required VoidCallback onTap,
+    required VoidCallback onClear,
+  }) {
+    final activeColor = const Color(0xFF3f2e26);
 
-  return InkWell(
+    return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -1528,9 +2043,9 @@ const SizedBox(height: 15),
         ),
       ),
     );
-}
+  }
 
-Widget _buildRecordCountRow(int count) {
+  Widget _buildRecordCountRow(int count) {
     return Container(
       width: double.infinity,
       // Using a very slight off-white or standard white to match your Total Sales bar
@@ -1572,7 +2087,8 @@ Widget _buildRecordCountRow(int count) {
       builder: (context) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -1581,32 +2097,30 @@ Widget _buildRecordCountRow(int count) {
                 Container(
                   width: 40,
                   height: 4,
-                  margin: const EdgeInsets.only(bottom: 20), // FIXED: Uses .only constructor
+                  margin: const EdgeInsets.only(
+                      bottom: 20), // FIXED: Uses .only constructor
                   decoration: BoxDecoration(
                     color: Colors.grey.shade300,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                
+
                 // Icon Header
-                const Icon(
-                  Icons.upload_file_rounded, 
-                  color: Color(0xFF3f2e26), 
-                  size: 45
-                ),
+                const Icon(Icons.upload_file_rounded,
+                    color: Color(0xFF3f2e26), size: 45),
                 const SizedBox(height: 12),
-                
+
                 // Title
                 Text(
                   "export_data".tr(),
                   style: TextStyle(
-                    fontSize: 20, 
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF3f2e26),
                   ),
                 ),
                 const SizedBox(height: 10),
-                
+
                 // Content text description
                 Text(
                   "export_data_description".tr(),
@@ -1614,7 +2128,7 @@ Widget _buildRecordCountRow(int count) {
                   style: TextStyle(fontSize: 14, color: Colors.black54),
                 ),
                 const SizedBox(height: 24),
-                
+
                 // Navigation choice buttons rows
                 Row(
                   children: [
@@ -1631,12 +2145,14 @@ Widget _buildRecordCountRow(int count) {
                         onPressed: () => Navigator.pop(context, false),
                         child: Text(
                           "cancel".tr(),
-                          style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                              color: Colors.grey.shade700,
+                              fontWeight: FontWeight.w600),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    
+
                     // Main execution Brown Export Button
                     Expanded(
                       child: ElevatedButton.icon(
@@ -1668,7 +2184,7 @@ Widget _buildRecordCountRow(int count) {
     );
 
     if (confirm == true) {
-      _exportCsvFile(); 
+      _exportCsvFile();
     }
   }
 
@@ -1715,7 +2231,8 @@ Widget _buildRecordCountRow(int count) {
         await downloadsDir.create(recursive: true);
       }
 
-      final fileName = "sales_export_${DateTime.now().millisecondsSinceEpoch}.csv";
+      final fileName =
+          "sales_export_${DateTime.now().millisecondsSinceEpoch}.csv";
       final file = File(p.join(downloadsDir.path, fileName));
 
       await file.writeAsString(csvData);
@@ -1779,7 +2296,8 @@ Widget _buildRecordCountRow(int count) {
                         Expanded(
                           child: Text(
                             "saved_downloads_folder".tr(),
-                            style: TextStyle(fontSize: 13, color: Colors.black87),
+                            style:
+                                TextStyle(fontSize: 13, color: Colors.black87),
                           ),
                         ),
                       ],
@@ -1835,7 +2353,9 @@ Widget _buildRecordCountRow(int count) {
                     onPressed: () => Navigator.pop(context),
                     child: Text(
                       "done".tr(),
-                      style: TextStyle(color: Color(0xFF3f2e26), fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                          color: Color(0xFF3f2e26),
+                          fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -1856,5 +2376,4 @@ Widget _buildRecordCountRow(int count) {
       );
     }
   }
-
 }

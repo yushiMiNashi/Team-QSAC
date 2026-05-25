@@ -53,6 +53,10 @@ class _LogsPageState extends State<LogsPage> {
 
   bool _isInitialLoad = true;
 
+  bool _isCompareMode = false;
+  String? _compareMonthA; // e.g. "May 2025"
+  String? _compareMonthB; // e.g. "June 2025"
+
   double get _totalSales {
     return _filteredSessions.fold(0.0, (sum, session) {
       // Using the getter defined in your SortingSession class
@@ -119,6 +123,35 @@ class _LogsPageState extends State<LogsPage> {
     return years;
   }
 
+  // Returns "MM-YYYY" keys e.g. "05-2026"
+  List<String> get _availableMonthKeys {
+    if (_sortingService.sessions.isEmpty) return [];
+    final keys = _sortingService.sessions
+        .where((s) => s.status != 'timed_out' && s.status != 'synced')
+        .map((s) {
+          final d = s.timestamp;
+          return "${d.month.toString().padLeft(2, '0')}-${d.year}";
+        })
+        .toSet()
+        .toList();
+    keys.sort((a, b) {
+      final aParts = a.split('-');
+      final bParts = b.split('-');
+      final aDate = DateTime(int.parse(aParts[1]), int.parse(aParts[0]));
+      final bDate = DateTime(int.parse(bParts[1]), int.parse(bParts[0]));
+      return bDate.compareTo(aDate);
+    });
+    return keys;
+  }
+
+// Converts "MM-YYYY" key to translated display label e.g. "Mayo 2026"
+  String _keyToDisplayLabel(String key) {
+    final parts = key.split('-');
+    final month = int.parse(parts[0]);
+    final year = parts[1];
+    return "${getMonthName(month)} $year";
+  }
+
   /// groups sessions by "Month Year" string for the list view
   Map<String, List<SortingSession>> _groupSessionsByMonth(
       List<SortingSession> sessions) {
@@ -132,6 +165,25 @@ class _LogsPageState extends State<LogsPage> {
       grouped[monthKey]!.add(session);
     }
     return grouped;
+  }
+
+  Map<String, double> _getMonthTotals(String monthKey) {
+    // monthKey is now "MM-YYYY"
+    final parts = monthKey.split('-');
+    final month = int.parse(parts[0]);
+    final year = int.parse(parts[1]);
+
+    final matched = _sortingService.sessions.where((s) {
+      if (s.status == 'timed_out' || s.status == 'synced') return false;
+      return s.timestamp.month == month && s.timestamp.year == year;
+    }).toList();
+
+    return {
+      'good': matched.fold(0.0, (sum, s) => sum + s.currentGoodWeight),
+      'low': matched.fold(0.0, (sum, s) => sum + s.currentLowWeight),
+      'goodValue': matched.fold(0.0, (sum, s) => sum + s.estimatedGoodValue),
+      'lowValue': matched.fold(0.0, (sum, s) => sum + s.estimatedLowValue),
+    };
   }
 
   
@@ -409,7 +461,14 @@ class _LogsPageState extends State<LogsPage> {
                 children: [
                   if (_sortingService.sessions.any((s) => s.status == 'synced'))
                     _buildSyncBanner(),
-                  SortingGraphWidget(sessions: _filteredSessions),
+                  SortingGraphWidget(
+                    sessions: _isCompareMode
+                        ? _sortingService
+                            .sessions // 👈 pass ALL sessions so it can filter both months
+                        : _filteredSessions,
+                    compareMonthA: _compareMonthA,
+                    compareMonthB: _compareMonthB,
+                  ),
                   const SizedBox(height: 0),
                 ],
               ),
@@ -422,7 +481,15 @@ class _LogsPageState extends State<LogsPage> {
                 // Apply padding ONLY to the filter row
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 15),
-                  child: _buildFiltersRow(),
+                  child: Column(
+                    children: [
+                      _buildCompareButton(), // 👈 NEW
+                      const SizedBox(height: 10),
+                      if (!_isCompareMode)
+                        _buildFiltersRow(), // 👈 hide filters in compare mode
+                      if (_isCompareMode) _buildComparisonCard(), // 👈 NEW
+                    ],
+                  ),
                 ),
 
                 const SizedBox(height: 15),
@@ -483,6 +550,477 @@ class _LogsPageState extends State<LogsPage> {
         },
       ),
       bottomNavigationBar: _buildBottomNav(), // This is now defined below!
+    );
+  }
+
+  Widget _buildCompareButton() {
+    return InkWell(
+      onTap: _isCompareMode
+          ? () {
+              setState(() {
+                _isCompareMode = false;
+                _compareMonthA = null;
+                _compareMonthB = null;
+              });
+              _applyFilter();
+            }
+          : () => _showCompareModal(),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: _isCompareMode ? const Color(0xFF3f2e26) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF3f2e26).withOpacity(0.15)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              _isCompareMode
+                  ? Icons.close_rounded
+                  : Icons.compare_arrows_rounded,
+              size: 18,
+              color: _isCompareMode ? Colors.white : const Color(0xFF3f2e26),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              _isCompareMode
+                  ? "${_keyToDisplayLabel(_compareMonthA!)}  vs  ${_keyToDisplayLabel(_compareMonthB!)}"
+                  : "compare_months".tr(),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: _isCompareMode ? Colors.white : const Color(0xFF3f2e26),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCompareModal() {
+    String? tempA = _compareMonthA;
+    String? tempB = _compareMonthB;
+    final keys = _availableMonthKeys;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            bool canApply = tempA != null && tempB != null && tempA != tempB;
+            return SafeArea(
+              child: Container(
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8F8F8),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildHandleBar(),
+                    const SizedBox(height: 15),
+                    Text(
+                      "compare_months".tr(),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF3f2e26),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Month A Picker
+                   _buildMonthPickerDropdown(
+                      label: "month_a".tr(),
+                      value: tempA,
+                      keys: keys,
+                      onChanged: (val) => setModalState(() => tempA = val),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // VS divider
+                    Row(
+                      children: [
+                        const Expanded(child: Divider()),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text("vs",
+                              style: TextStyle(
+                                  color: Colors.grey.shade500,
+                                  fontWeight: FontWeight.bold)),
+                        ),
+                        const Expanded(child: Divider()),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Month B Picker
+                    _buildMonthPickerDropdown(
+                      label: "month_b".tr(),
+                      value: tempB,
+                      keys: keys,
+                      onChanged: (val) => setModalState(() => tempB = val),
+                    ),
+                    const SizedBox(height: 24),
+
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: canApply
+                              ? const Color(0xFF3f2e26)
+                              : Colors.grey[300],
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15)),
+                          elevation: 0,
+                        ),
+                        onPressed: canApply
+                            ? () {
+                                setState(() {
+                                  _isCompareMode = true;
+                                  _compareMonthA = tempA;
+                                  _compareMonthB = tempB;
+                                  // Clear normal filters
+                                  _selectedYear = null;
+                                  _selectedMonth = null;
+                                  _startDate = null;
+                                  _endDate = null;
+                                  _selectedQuality = null;
+                                });
+                                Navigator.pop(context);
+                              }
+                            : null,
+                        child: Text(
+                          "compare_months".tr(),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: canApply ? Colors.white : Colors.grey[600],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildMonthPickerDropdown({
+    required String label,
+    required String? value,
+    required List<String> keys,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF3f2e26).withOpacity(0.12)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          hint: Text(label,
+              style: TextStyle(color: Colors.grey.shade400, fontSize: 15)),
+          value: value,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded,
+              color: Color(0xFF3f2e26)),
+          items: keys
+              .map((key) => DropdownMenuItem(
+                    value: key, // 👈 key is "MM-YYYY"
+                    child: Text(
+                      _keyToDisplayLabel(key), // 👈 shows translated name
+                      style: const TextStyle(
+                          color: Color(0xFF3f2e26),
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ))
+              .toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComparisonCard() {
+    if (_compareMonthA == null || _compareMonthB == null)
+      return const SizedBox();
+
+    final totalsA = _getMonthTotals(_compareMonthA!);
+    final totalsB = _getMonthTotals(_compareMonthB!);
+    final formatter = NumberFormat('#,##0', 'en_PH');
+
+    String fmt(double grams) {
+      if (grams >= 1000) {
+        double kg = grams / 1000;
+        return kg % 1 == 0
+            ? '${kg.toStringAsFixed(0)} kg'
+            : '${kg.toStringAsFixed(1)} kg';
+      }
+      return '${grams.toStringAsFixed(0)} g';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF3f2e26).withOpacity(0.08)),
+      ),
+      child: Column(
+        children: [
+          // ── Month Headers ──
+          Container(
+            decoration: const BoxDecoration(
+              color: Color(0xFF3f2e26),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _keyToDisplayLabel(_compareMonthA!),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                Container(width: 1, height: 20, color: Colors.white24),
+                Expanded(
+                  child: Text(
+                    _keyToDisplayLabel(_compareMonthB!),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ── High Grade Section ──
+          _buildGradeLabel(
+            color: const Color(0xFFD9A780),
+            label: "High Grade",
+          ),
+          _buildValueRow(
+            leftWeight: fmt(totalsA['good']!),
+            leftValue: "₱${formatter.format(totalsA['goodValue']!)}",
+            rightWeight: fmt(totalsB['good']!),
+            rightValue: "₱${formatter.format(totalsB['goodValue']!)}",
+          ),
+
+          Divider(height: 1, thickness: 1, color: const Color(0xFFF0F0F0)),
+
+          // ── Low Grade Section ──
+          _buildGradeLabel(
+            color: const Color(0xFF5D3E2E),
+            label: "Low Grade",
+          ),
+          _buildValueRow(
+            leftWeight: fmt(totalsA['low']!),
+            leftValue: "₱${formatter.format(totalsA['lowValue']!)}",
+            rightWeight: fmt(totalsB['low']!),
+            rightValue: "₱${formatter.format(totalsB['lowValue']!)}",
+          ),
+
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGradeLabel({required Color color, required String label}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 14, // 👈 bigger dot
+            height: 14,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 15, // 👈 was 15
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1A1A1A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+// Two-column value row (weight + price)
+  Widget _buildValueRow({
+    required String leftWeight,
+    required String leftValue,
+    required String rightWeight,
+    required String rightValue,
+  }) {
+    Widget cell(String weight, String value) {
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8F9FA),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "total_weight_label".tr(),
+                  style: TextStyle(
+                    fontSize: 12, // 👈 was 11
+                    color: Colors.grey.shade400,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  weight,
+                  style: const TextStyle(
+                    fontSize: 20, // 👈 was 18
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  "est_value_label".tr(),
+                  style: TextStyle(
+                    fontSize: 12, // 👈 was 11
+                    color: Colors.grey.shade400,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 15, // 👈 was 14
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF347A5C),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        cell(leftWeight, leftValue),
+        cell(rightWeight, rightValue),
+      ],
+    );
+  }
+
+  Widget _buildCompareRow({
+    required Color color,
+    required String label,
+    required String leftWeight,
+    required String leftValue,
+    required String rightWeight,
+    required String rightValue,
+  }) {
+    Widget cell(String weight, String value) {
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                weight,
+                style: const TextStyle(
+                  fontSize: 18, // 👈 bigger, matches SessionCard
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A1A1A),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 14, // 👈 bigger price text
+                  color: Color(0xFF9E9E9E),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // Label column (dot + text stacked, fixed width so it never squishes)
+        SizedBox(
+          width: 68, // 👈 fixed width prevents overflow
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration:
+                      BoxDecoration(color: color, shape: BoxShape.circle),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12, // 👈 slightly bigger label
+                    color: Color(0xFF9E9E9E),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        cell(leftWeight, leftValue),
+
+        Container(width: 1, height: 60, color: Color(0xFFF0F0F0)),
+
+        cell(rightWeight, rightValue),
+      ],
     );
   }
 
@@ -730,7 +1268,7 @@ class _LogsPageState extends State<LogsPage> {
       iconSize: 27,
       items: const [
         BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-        BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
+        BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Reports'),
         BottomNavigationBarItem(icon: Icon(Icons.attach_money), label: 'Sales'),
         BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
       ],
@@ -1423,7 +1961,7 @@ class _LogsPageState extends State<LogsPage> {
 
                 // Title
                 Text(
-                  "export_ata".tr(),
+                  "export_data".tr(),
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -1504,30 +2042,77 @@ class _LogsPageState extends State<LogsPage> {
     try {
       List<List<dynamic>> rows = [];
 
-      // HEADER SETUP
-      rows.add([
-        "Batch Code",
-        "Timestamp",
-        "Status",
-        "High Grade Weight (kg)",
-        "Low Grade Weight (kg)",
-        "Used High Grade (kg)",
-        "Used Low Grade (kg)",
-        "Estimated Value (PHP)"
-      ]);
+      if (_isCompareMode && _compareMonthA != null && _compareMonthB != null) {
+        // ── COMPARISON MODE EXPORT ──
+        final totalsA = _getMonthTotals(_compareMonthA!);
+        final totalsB = _getMonthTotals(_compareMonthB!);
+        final labelA = _keyToDisplayLabel(_compareMonthA!);
+        final labelB = _keyToDisplayLabel(_compareMonthB!);
 
-      // DATA MAPPING
-      for (var session in _filteredSessions) {
+        String fmt(double grams) {
+          if (grams >= 1000) {
+            double kg = grams / 1000;
+            return kg % 1 == 0
+                ? '${kg.toStringAsFixed(0)} kg'
+                : '${kg.toStringAsFixed(1)} kg';
+          }
+          return '${grams.toStringAsFixed(0)} g';
+        }
+
+        // Header row
+        rows.add(["", labelA, labelB]);
+
+        // Data rows
         rows.add([
-          session.batchLabel,
-          DateFormat('yyyy-MM-dd HH:mm:ss').format(session.timestamp),
-          session.status,
-          session.currentGoodWeight,
-          session.currentLowWeight,
-          session.usedGoodWeight,
-          session.usedLowWeight,
-          session.estimatedTotalValue,
+          "High Grade Weight",
+          fmt(totalsA['good']!),
+          fmt(totalsB['good']!),
         ]);
+        rows.add([
+          "High Grade Est. Value (PHP)",
+          totalsA['goodValue']!.toStringAsFixed(2),
+          totalsB['goodValue']!.toStringAsFixed(2),
+        ]);
+        rows.add([
+          "Low Grade Weight",
+          fmt(totalsA['low']!),
+          fmt(totalsB['low']!),
+        ]);
+        rows.add([
+          "Low Grade Est. Value (PHP)",
+          totalsA['lowValue']!.toStringAsFixed(2),
+          totalsB['lowValue']!.toStringAsFixed(2),
+        ]);
+        rows.add([
+          "Total Est. Value (PHP)",
+          (totalsA['goodValue']! + totalsA['lowValue']!).toStringAsFixed(2),
+          (totalsB['goodValue']! + totalsB['lowValue']!).toStringAsFixed(2),
+        ]);
+      } else {
+        // ── NORMAL MODE EXPORT ──
+        rows.add([
+          "Batch Code",
+          "Timestamp",
+          "Status",
+          "High Grade Weight (kg)",
+          "Low Grade Weight (kg)",
+          "Used High Grade (kg)",
+          "Used Low Grade (kg)",
+          "Estimated Value (PHP)"
+        ]);
+
+        for (var session in _filteredSessions) {
+          rows.add([
+            session.batchLabel,
+            DateFormat('yyyy-MM-dd HH:mm:ss').format(session.timestamp),
+            session.status,
+            session.currentGoodWeight,
+            session.currentLowWeight,
+            session.usedGoodWeight,
+            session.usedLowWeight,
+            session.estimatedTotalValue,
+          ]);
+        }
       }
 
       final csvData = const ListToCsvConverter().convert(rows);

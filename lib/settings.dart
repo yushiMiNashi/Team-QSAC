@@ -855,7 +855,7 @@ class _SettingsPageState extends State<SettingsPage> {
           items: const [
             BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
             BottomNavigationBarItem(
-                icon: Icon(Icons.description), label: 'Logs'),
+                icon: Icon(Icons.description), label: 'Reports'),
             BottomNavigationBarItem(
                 icon: Icon(Icons.attach_money), label: 'Sales'),
             BottomNavigationBarItem(

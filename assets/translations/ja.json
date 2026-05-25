@@ -53,23 +53,23 @@
   "kg": "kg",
   "php": "PHP",
   "nav_home": "Balay",
-  "nav_logs": "Talaan",
+  "nav_logs": "Mga Taho",
   "nav_sales": "Baligya",
   "nav_settings": "Mga Setting",
 
   "months": {
-  "1": "Enero",
-  "2": "Pebrero",
-  "3": "Marso",
-  "4": "Abril",
-  "5": "Mayo",
-  "6": "Hunyo",
-  "7": "Hulyo",
-  "8": "Agosto",
-  "9": "Setyembre",
-  "10": "Oktubre",
-  "11": "Nobyembre",
-  "12": "Disyembre"
+    "1": "Enero",
+    "2": "Pebrero",
+    "3": "Marso",
+    "4": "Abril",
+    "5": "Mayo",
+    "6": "Hunyo",
+    "7": "Hulyo",
+    "8": "Agosto",
+    "9": "Setyembre",
+    "10": "Oktubre",
+    "11": "Nobyembre",
+    "12": "Disyembre"
   },
 
   "enter_serial_number": "Ibutang ang Serial Number sa Device",
@@ -80,15 +80,15 @@
   "no_devices": "Walay nakakonek nga device.",
 
   "notif_started_title": "Nagsugod na ang Pag-sort! 📣",
-  "notif_started_body": "Gina-sort na ang mga liso. Mahimo nimo tan-awon ang progreso sa Logs Page.",
+  "notif_started_body": "Gina-sort na ang mga liso. Mahimo nimo tan-awon ang progreso sa Pagasid sa mga Taho.",
   "notif_complete_title": "Human na ang Pag-sort! 🎉",
-  "notif_complete_body": "Human na ang pag-sort sa liso. Pwede na nimo tan-awon ang mga resulta sa Logs Page📋",
+  "notif_complete_body": "Human na ang pag-sort sa liso. Pwede na nimo tan-awon ang mga resulta sa Pagasid sa mga Taho. 📋",
   "notif_sync_title": "Nag-sync sa Data...",
-  "notif_sync_body": "Naay nakit-an nga unsaved data. Gi-update na ang imong mga logs...",
+  "notif_sync_body": "Naay nakit-an nga unsaved data. Gi-update na ang imong mga taho...",
   "sync_banner": "Nag-sync sa offline data...",
-  "sync_subtext":"Palihug hulat samtang gi-update ang imong records.",
+  "sync_subtext": "Palihug hulat samtang gi-update ang imong records.",
 
-  "logs_title": "Mga Log",
+  "logs_title": "Mga Taho",
   "delete_confirm_msg": "Sigurado ka ba nga gusto nimo papason kini nga datos?",
   "beans_sorted_suffix": "kabuok",
   "good_label": "Nindot",
@@ -105,9 +105,9 @@
   "bad_beans": "Daut nga liso",
   "estimated_price": "Tansiyang Presyo:",
 
-  "recent_logs": "Bag-ong Logs",
+  "recent_logs": "Mga Bag-ong Taho",
 
-  "logs_data": "Data sa Logs",
+  "logs_data": "Data sa mga Taho",
   "devices": "Mga Device",
 
   "no_sales_data": "Walay datos sa sales pa",
@@ -162,11 +162,11 @@
   "error_insufficient_stock": "Kulang ang stock! {weight}kg lang ang magamit.",
   "day": "Adlaw",
 
-  "high_grade_beans_price": "Presyo sa High Grade nga Liso sa Kape",
-  "low_grade_beans_price": "Presyo sa Low Grade nga Liso sa Kape",
+  "high_grade_beans_price": "Presyo sa High Grade nga Liso sa Cacao",
+  "low_grade_beans_price": "Presyo sa Low Grade nga Liso sa Cacao",
   "error_enter_both_prices": "Palihog isulod ang presyo para sa duha ka kategorya.",
   "prices_synced_cloud": "Na-sync na ang mga presyo sa cloud!",
-   "export_complete": "Nahuman ang Export",
+  "export_complete": "Nahuman ang Export",
   "sales_export_success": "Malampusong na-export ang sales data.",
   "saved_downloads_folder": "Nasave sa Downloads folder",
   "open": "Ablihi",
@@ -179,7 +179,7 @@
   "export_data_description": "I-export ang imong sales data isip CSV file ug diretsong i-save sa storage sa imong phone.",
   "export": "I-export",
 
-   "record_count_single": "{} ka rekord",
+  "record_count_single": "{} ka rekord",
   "record_count_plural": "{} ka mga rekord",
 
   "custom_range": "Custom nga Sakop",
@@ -190,27 +190,27 @@
   "select_month": "Pili og Buwan",
   "select_year": "Pili og Tuig",
 
-   "filter_by": "I-filter pinaagi sa",
-  "filter_by_year": "I-filter ang logs sa usa ka partikular nga tuig",
-  "filter_by_month": "Tan-awa ang logs sa usa ka partikular nga bulan",
+  "filter_by": "I-filter pinaagi sa",
+  "filter_by_year": "I-filter ang mga taho sa usa ka partikular nga tuig",
+  "filter_by_month": "Tan-awa ang mga taho sa usa ka partikular nga bulan",
 
   "filter_by_quality": "I-filter pinaagi sa Kalidad",
   "high_grade": "Taas nga Kalidad",
   "low_grade": "Ubos nga Kalidad",
-  "show_high_quality_logs": "Ipakita lang ang taas nga kalidad nga logs",
-  "show_low_quality_logs": "Ipakita lang ang ubos nga kalidad nga logs",
+  "show_high_quality_logs": "Ipakita lang ang taas nga kalidad nga mga taho",
+  "show_low_quality_logs": "Ipakita lang ang ubos nga kalidad nga mga taho",
 
   "select_date": "Pili og Petsa",
   "filter": "I-filter",
 
-  "logs_export_success": "Malampusong na-export ang sorting logs data.",
-  "logs_export_data": "📊 Logs Data",
+  "logs_export_success": "Malampusong na-export ang data sa mga taho sa pag-sort.",
+  "logs_export_data": "📊 Data sa mga Taho",
 
-  "export_logs_description": "I-export ang imong sorting logs data isip CSV file ug diretsong i-save sa storage sa imong phone.",
-   "year_filter_label": "Tuig: {}",
+  "export_logs_description": "I-export ang imong data sa mga taho sa pag-sort isip CSV file ug diretsong i-save sa storage sa imong phone.",
+  "year_filter_label": "Tuig: {}",
 
-   "cancel_batch_title": "Kanselahon Kini nga Batch?",
-  "cancel_batch_message": "Sigurado ka nga gusto nimong kanselahon ang mga record para sa {}?",
+  "cancel_batch_title": "Kanselahon Kini nga Batch?",
+  "cancel_batch_message": "Sigurado ka ba nga gusto nimo i-cancel kini nga record?",
   "cancel_batch_warning_partial": "⚠️ Pahimangno: Ang pipila ka beans gikan niini nga batch naibenta na. Ang sistema mobalik lamang sa nahibilin sa bodega.",
   "cancel_batch_warning_full": "Tangtangon niini ang gidugang nga timbang sa kasamtangang stock sa imbentaryo.",
   "keep_batch": "Ipadayon ang Batch",
@@ -229,6 +229,18 @@
 
   "sold": "Naibenta",
   "added": "Gidugang",
-  "cancelled": "Nakansela"
-}
+  "cancelled": "Nakansela",
 
+  "compare_months": "Itandi ang mga Bulan",
+  "comparison_graph_header": "Pagkumparar sa Bulan",
+  "role_hardware_lead": "Hardware ug Lead Dev",
+
+  "total_weight_label": "Kinatibuk-ang Timbang",
+  "est_value_label": "Gibanabana nga Bili",
+
+  "month_a": "Bulan A",
+  "month_b": "Bulan B",
+
+  "bean_sorted": "Na-sort nga Liso",
+  "total_value_label": "Kinatibuk-ang Bili"
+}

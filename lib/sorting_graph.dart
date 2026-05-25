@@ -20,7 +20,15 @@ class DailySortingData {
 class SortingGraphWidget extends StatelessWidget {
   final List<SortingSession> sessions;
 
-  const SortingGraphWidget({super.key, required this.sessions});
+  final String? compareMonthA;
+  final String? compareMonthB;
+
+  const SortingGraphWidget({
+    super.key,
+    required this.sessions,
+    this.compareMonthA,
+    this.compareMonthB,
+  });
 
   // Dynamic weight formatter helper to show 'g' or 'kg' cleanly on tooltips and labels
   String _formatWeight(double weightInGrams) {
@@ -34,11 +42,56 @@ class SortingGraphWidget extends StatelessWidget {
     }
   }
 
+  String _getMonthName(int month) {
+    const names = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December'
+    ];
+    return names[month - 1];
+  }
+
+  int _getMonthNumber(String monthName) {
+    const names = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December'
+    ];
+    // Case-insensitive match, also handles 3-letter abbreviations
+    final idx = names.indexWhere((n) =>
+        n.toLowerCase().startsWith(monthName.toLowerCase().substring(0, 3)));
+    return idx == -1 ? 0 : idx + 1;
+  }
+
   @override
   Widget build(BuildContext context) {
     // ---------------------------------------------------------
     // 1. DATA PREPARATION & DAILY AGGREGATION
     // ---------------------------------------------------------
+
+    final bool isCompareMode = compareMonthA != null && compareMonthB != null;
+
+    if (isCompareMode) {
+      return _buildCompareGraph(context, compareMonthA!, compareMonthB!);
+    }
 
     if (sessions.isEmpty) {
       return const SizedBox(
@@ -193,6 +246,233 @@ class SortingGraphWidget extends StatelessWidget {
         //   ),
         // ),
       ],
+    );
+  }
+
+  Widget _buildCompareGraph(
+      BuildContext context, String monthA, String monthB) {
+    // Aggregate totals per month
+    double goodA = 0, lowA = 0, goodB = 0, lowB = 0;
+
+    for (var s in sessions) {
+      final sKey =
+          "${s.timestamp.month.toString().padLeft(2, '0')}-${s.timestamp.year}";
+      if (sKey == monthA) {
+        goodA += s.currentGoodWeight.abs();
+        lowA += s.currentLowWeight.abs();
+      } else if (sKey == monthB) {
+        goodB += s.currentGoodWeight.abs();
+        lowB += s.currentLowWeight.abs();
+      }
+    }
+
+    const Color goodColor = Color(0xFFD9A780);
+    const Color lowColor = Color(0xFF573826);
+
+    // Scale Y axis
+    final double maxVal =
+        [goodA, lowA, goodB, lowB].reduce((a, b) => a > b ? a : b);
+    double maxY = (maxVal * 1.25).ceilToDouble();
+    if (maxY < 10) maxY = 10;
+    final double interval = maxY / 4;
+
+    // Two bar groups: index 0 = Month A, index 1 = Month B
+    final List<BarChartGroupData> barGroups = [
+      BarChartGroupData(
+        x: 0,
+        barsSpace: 6,
+        barRods: [
+          BarChartRodData(
+            toY: goodA,
+            color: goodColor,
+            width: 18,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(6),
+              topRight: Radius.circular(6),
+            ),
+          ),
+          BarChartRodData(
+            toY: lowA,
+            color: lowColor,
+            width: 18,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(6),
+              topRight: Radius.circular(6),
+            ),
+          ),
+        ],
+      ),
+      BarChartGroupData(
+        x: 1,
+        barsSpace: 6,
+        barRods: [
+          BarChartRodData(
+            toY: goodB,
+            color: goodColor,
+            width: 18,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(6),
+              topRight: Radius.circular(6),
+            ),
+          ),
+          BarChartRodData(
+            toY: lowB,
+            color: lowColor,
+            width: 18,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(6),
+              topRight: Radius.circular(6),
+            ),
+          ),
+        ],
+      ),
+    ];
+
+    return RepaintBoundary(
+      child: Container(
+        width: double.infinity,
+        height: 280,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            Text(
+              'comparison_graph_header'.tr(),
+              style: const TextStyle(
+                color: Color(0xFF737373),
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Chart
+            Expanded(
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  maxY: maxY,
+                  barTouchData: BarTouchData(
+                    touchTooltipData: BarTouchTooltipData(
+                      getTooltipColor: (_) => const Color(0xFF86543C),
+                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                        final label =
+                            rodIndex == 0 ? 'High Grade' : 'Low Grade';
+                        return BarTooltipItem(
+                          '$label\n${_formatWeight(rod.toY)}',
+                          const TextStyle(color: Colors.white, fontSize: 12),
+                        );
+                      },
+                    ),
+                  ),
+                  titlesData: FlTitlesData(
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 32,
+                        getTitlesWidget: (value, meta) {
+                          final labels = [
+                            monthA,
+                            monthB
+                          ]; // These are now "MM-YYYY"
+                          final idx = value.toInt();
+                          if (idx < 0 || idx >= labels.length)
+                            return const SizedBox.shrink();
+
+                          // Parse "MM-YYYY" into short display e.g. "May 26"
+                          final parts = labels[idx].split('-');
+                          final monthNum = int.tryParse(parts[0]) ?? 1;
+                          final year =
+                              parts.length > 1 ? parts[1].substring(2) : '';
+                          const shortNames = [
+                            'Jan',
+                            'Feb',
+                            'Mar',
+                            'Apr',
+                            'May',
+                            'Jun',
+                            'Jul',
+                            'Aug',
+                            'Sep',
+                            'Oct',
+                            'Nov',
+                            'Dec'
+                          ];
+                          final shortLabel =
+                              "${shortNames[monthNum - 1]} $year";
+
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              shortLabel,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 40,
+                        interval: interval,
+                        getTitlesWidget: (value, meta) => value == 0
+                            ? const SizedBox.shrink()
+                            : Text(
+                                _formatWeight(value),
+                                style: const TextStyle(
+                                    color: Colors.grey, fontSize: 9),
+                              ),
+                      ),
+                    ),
+                    topTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false)),
+                  ),
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: interval,
+                    getDrawingHorizontalLine: (value) =>
+                        FlLine(color: Colors.grey[300], strokeWidth: 1),
+                  ),
+                  borderData: FlBorderData(
+                    show: true,
+                    border: Border(
+                      left: BorderSide(color: Colors.grey[400]!),
+                      bottom: BorderSide(color: Colors.grey[400]!, width: 1.5),
+                      top: BorderSide(color: Colors.grey[200]!),
+                    ),
+                  ),
+                  barGroups: barGroups,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 5),
+
+            // Legend
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _buildLegendItem('High Grade', goodColor),
+                const SizedBox(width: 24),
+                _buildLegendItem('Low Grade', lowColor),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 

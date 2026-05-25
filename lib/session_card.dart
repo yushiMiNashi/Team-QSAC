@@ -119,8 +119,8 @@ class SessionCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
-                  'Bean Sorted',
+                Text(
+                  'bean_sorted'.tr(),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w400,
@@ -242,7 +242,7 @@ class SessionCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Estimated Price:',
+                  'estimated_sales'.tr(),
                   style: TextStyle(
                     fontSize: 15,
                     color: mutedColor,

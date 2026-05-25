@@ -1186,7 +1186,7 @@ class _HomePageState extends State<HomePage> {
         iconSize: 27,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Logs'),
+          BottomNavigationBarItem(icon: Icon(Icons.description), label: 'Reports'),
           BottomNavigationBarItem(
               icon: Icon(Icons.attach_money), label: 'Sales'),
           BottomNavigationBarItem(

@@ -6,18 +6,21 @@ import 'package:easy_localization/easy_localization.dart';
 class SalesGraphWidget extends StatelessWidget {
   final List<Map<String, String>> salesList;
   final double maxY;
+  final String? compareMonthA; // Added for comparison tracking
+  final String? compareMonthB; // Added for comparison tracking
 
   const SalesGraphWidget({
     super.key,
     required this.salesList,
     this.maxY = 5000,
+    this.compareMonthA,
+    this.compareMonthB,
   });
 
   // ---------------------------------------------------------
   // 1. DATA GROUPING LOGIC FOR STACKED ENTRIES
   // ---------------------------------------------------------
 
-  // Custom container class to merge records of the same date
   Map<String, _DailyStackedData> _aggregateSalesByDate(
       List<Map<String, String>> rawSales) {
     final Map<String, _DailyStackedData> map = {};
@@ -26,21 +29,53 @@ class SalesGraphWidget extends StatelessWidget {
       final String? dateStr = sale['date'];
       if (dateStr == null) continue;
 
+      String dayKey = dateStr;
+      if (dateStr.contains(' ')) {
+        dayKey = dateStr.split(' ')[0];
+      }
+
       final double price = double.tryParse(sale['price'] ?? '0') ?? 0;
       final String quality = (sale['quality'] ?? 'Good').toLowerCase();
 
-      // Ensure we have a bucket initialized for this calendar day
-      if (!map.containsKey(dateStr)) {
-        map[dateStr] = _DailyStackedData(dateString: dateStr);
+      if (!map.containsKey(dayKey)) {
+        map[dayKey] = _DailyStackedData(dateString: dayKey);
       }
 
       if (quality.contains('bad') || quality.contains('low')) {
-        map[dateStr]!.badSales += price;
+        map[dayKey]!.badSales += price;
       } else {
-        map[dateStr]!.goodSales += price;
+        map[dayKey]!.goodSales += price;
       }
     }
     return map;
+  }
+
+  _DailyStackedData _calculateMonthData(
+      String monthKey, List<Map<String, String>> rawSales) {
+    final parts = monthKey.split('-');
+    final targetMonth = int.parse(parts[0]);
+    final targetYear = int.parse(parts[1]);
+
+    final data = _DailyStackedData(dateString: monthKey);
+
+    for (var sale in rawSales) {
+      final dateStr = sale['date'];
+      if (dateStr == null) continue;
+      final d = DateTime.tryParse(dateStr);
+      if (d == null) continue;
+
+      if (d.month == targetMonth && d.year == targetYear) {
+        final price = double.tryParse(sale['price'] ?? '0') ?? 0.0;
+        final quality = (sale['quality'] ?? 'Good').toLowerCase();
+
+        if (quality.contains('bad') || quality.contains('low')) {
+          data.badSales += price;
+        } else {
+          data.goodSales += price;
+        }
+      }
+    }
+    return data;
   }
 
   double _getMonthlyChange(List<Map<String, String>> filteredSales) {
@@ -82,44 +117,148 @@ class SalesGraphWidget extends StatelessWidget {
     return {for (var k in sortedKeys) k: grouped[k]!};
   }
 
+  String _formatMonthLabel(String key) {
+    final parts = key.split('-');
+    final month = int.parse(parts[0]);
+    final year = parts[1];
+    return "${tr('months.$month')} $year";
+  }
+
   // ---------------------------------------------------------
   // 2. UI BUILD
   // ---------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
-    // 1. Group records sharing matching calendar dates together
-    final aggregatedMap = _aggregateSalesByDate(salesList);
+    final bool isComparing = compareMonthA != null && compareMonthB != null;
 
-    // 2. Sort the unique dates chronologically (Oldest -> Newest)
-    final sortedDates = aggregatedMap.keys.toList()
-      ..sort((a, b) => DateTime.parse(a).compareTo(DateTime.parse(b)));
+    double dynamicMaxY = maxY;
+    List<BarChartGroupData> barGroups = [];
+    List<String> displayLabels = [];
+    late Map<String, _DailyStackedData> comparisonDataMap;
 
-    // 3. Keep only the last 7 unique days for chart space limits
-    final chartDays = sortedDates.length > 7
-        ? sortedDates.sublist(sortedDates.length - 7)
-        : sortedDates;
+    if (isComparing) {
+      final dataA = _calculateMonthData(compareMonthA!, salesList);
+      final dataB = _calculateMonthData(compareMonthB!, salesList);
+
+      comparisonDataMap = {
+        compareMonthA!: dataA,
+        compareMonthB!: dataB,
+      };
+
+      // Set max Y threshold based on the higher single separate bar value to fit comfortably
+      double maxSingleBar = [
+        dataA.goodSales,
+        dataA.badSales,
+        dataB.goodSales,
+        dataB.badSales
+      ].reduce((curr, next) => curr > next ? curr : next);
+
+      dynamicMaxY = maxSingleBar > 0 ? maxSingleBar * 1.2 : maxY;
+      displayLabels = [compareMonthA!, compareMonthB!];
+
+      // Double Bar Configuration: Separate rods side-by-side keeping original width (30) and shape
+      barGroups = [
+        BarChartGroupData(
+          x: 0,
+          barsSpace: 6,
+          barRods: [
+            BarChartRodData(
+              toY: dataA.badSales > dynamicMaxY ? dynamicMaxY : dataA.badSales,
+              width: 30, // Exact original width shape preserved
+              color: const Color(0xFF573826), // Low Grade
+              borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(5), topRight: Radius.circular(5)),
+            ),
+            BarChartRodData(
+              toY:
+                  dataA.goodSales > dynamicMaxY ? dynamicMaxY : dataA.goodSales,
+              width: 30, // Exact original width shape preserved
+              color: const Color(0xFFD9A780), // High Grade
+              borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(5), topRight: Radius.circular(5)),
+            ),
+          ],
+        ),
+        BarChartGroupData(
+          x: 1,
+          barsSpace: 6,
+          barRods: [
+            BarChartRodData(
+              toY: dataB.badSales > dynamicMaxY ? dynamicMaxY : dataB.badSales,
+              width: 30, // Exact original width shape preserved
+              color: const Color(0xFF573826), // Low Grade
+              borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(5), topRight: Radius.circular(5)),
+            ),
+            BarChartRodData(
+              toY:
+                  dataB.goodSales > dynamicMaxY ? dynamicMaxY : dataB.goodSales,
+              width: 30, // Exact original width shape preserved
+              color: const Color(0xFFD9A780), // High Grade
+              borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(5), topRight: Radius.circular(5)),
+            ),
+          ],
+        ),
+      ];
+    } else {
+      // Normal Stacked Bar Setup
+      final aggregatedMap = _aggregateSalesByDate(salesList);
+      final sortedDates = aggregatedMap.keys.toList()
+        ..sort((a, b) => DateTime.parse(a).compareTo(DateTime.parse(b)));
+
+      final chartDays = sortedDates.length > 7
+          ? sortedDates.sublist(sortedDates.length - 7)
+          : sortedDates;
+
+      displayLabels = chartDays;
+
+      double maxDataValue = 0;
+      for (var dateKey in chartDays) {
+        final dayData = aggregatedMap[dateKey]!;
+        if (dayData.totalCombined > maxDataValue) {
+          maxDataValue = dayData.totalCombined;
+        }
+      }
+
+      dynamicMaxY = maxDataValue > 0 ? maxDataValue * 1.2 : maxY;
+
+      barGroups = List.generate(chartDays.length, (index) {
+        final String dateKey = chartDays[index];
+        final _DailyStackedData dayData = aggregatedMap[dateKey]!;
+
+        return BarChartGroupData(
+          x: index,
+          barRods: [
+            BarChartRodData(
+              toY: dayData.totalCombined > dynamicMaxY
+                  ? dynamicMaxY
+                  : dayData.totalCombined,
+              width: 30,
+              borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(5), topRight: Radius.circular(5)),
+              rodStackItems: [
+                BarChartRodStackItem(
+                    0, dayData.badSales, const Color(0xFF573826)),
+                BarChartRodStackItem(dayData.badSales, dayData.totalCombined,
+                    const Color(0xFFD9A780)),
+              ],
+            ),
+          ],
+        );
+      });
+    }
+
+    double dynamicInterval = dynamicMaxY / 5;
+    if (dynamicInterval == 0) dynamicInterval = 1000;
 
     final double changeAmount = _getMonthlyChange(salesList);
     final bool isIncrease = changeAmount >= 0;
 
-    // 4. Calculate responsive dynamic height limits using combined totals
-    double maxDataValue = 0;
-    for (var dateKey in chartDays) {
-      final dayData = aggregatedMap[dateKey]!;
-      if (dayData.totalCombined > maxDataValue) {
-        maxDataValue = dayData.totalCombined;
-      }
-    }
-
-    double dynamicMaxY = maxDataValue > 0 ? maxDataValue * 1.2 : maxY;
-    double dynamicInterval = dynamicMaxY / 5;
-    if (dynamicInterval == 0) dynamicInterval = 1000;
-
     return Container(
       width: double.infinity,
-      height:
-          280, // Extended height slightly to accommodate the bottom color key
+      height: 280,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(8),
@@ -128,57 +267,57 @@ class SalesGraphWidget extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Summary Row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                "sales_header".tr(),
+                isComparing
+                    ? "comparison_graph_header".tr()
+                    : "sales_header".tr(),
                 style: const TextStyle(
                     color: Color(0xFF737373),
                     fontSize: 16,
                     fontWeight: FontWeight.w500),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isIncrease
-                      ? const Color(0xFFCAF4E4)
-                      : const Color(0xFFF4CACA),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Row(
-                  children: [
-                    RotatedBox(
-                      quarterTurns: isIncrease ? 0 : 1,
-                      child: Icon(
-                        Icons.arrow_outward_sharp,
-                        color: isIncrease
-                            ? const Color(0xFF19B27A)
-                            : const Color(0xFFB21919),
-                        size: 17,
+              if (!isComparing)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isIncrease
+                        ? const Color(0xFFCAF4E4)
+                        : const Color(0xFFF4CACA),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Row(
+                    children: [
+                      RotatedBox(
+                        quarterTurns: isIncrease ? 0 : 1,
+                        child: Icon(
+                          Icons.arrow_outward_sharp,
+                          color: isIncrease
+                              ? const Color(0xFF19B27A)
+                              : const Color(0xFFB21919),
+                          size: 17,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      "${isIncrease ? '+' : ''}${NumberFormat.currency(symbol: '₱', decimalDigits: 0).format(changeAmount)}",
-                      style: TextStyle(
-                        color: isIncrease
-                            ? const Color(0xFF19B27A)
-                            : const Color(0xFFB21919),
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
+                      const SizedBox(width: 2),
+                      Text(
+                        "${isIncrease ? '+' : ''}${NumberFormat.currency(symbol: '₱', decimalDigits: 0).format(changeAmount)}",
+                        style: TextStyle(
+                          color: isIncrease
+                              ? const Color(0xFF19B27A)
+                              : const Color(0xFFB21919),
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
-
           const SizedBox(height: 16),
-
-          // Main Stacked Chart Container
           Expanded(
             child: BarChart(
               BarChartData(
@@ -209,20 +348,33 @@ class SalesGraphWidget extends StatelessWidget {
                       showTitles: true,
                       getTitlesWidget: (value, _) {
                         int index = value.toInt();
-                        if (index >= 0 && index < chartDays.length) {
-                          final dateString = chartDays[index];
-                          final isLatest = index == chartDays.length - 1;
-                          return Text(
-                            DateFormat('MM/dd')
-                                .format(DateTime.parse(dateString)),
-                            style: TextStyle(
-                              color: isLatest ? Colors.black : Colors.grey,
-                              fontWeight: isLatest
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              fontSize: 9,
-                            ),
-                          );
+                        if (index >= 0 && index < displayLabels.length) {
+                          if (isComparing) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4.0),
+                              child: Text(
+                                _formatMonthLabel(displayLabels[index]),
+                                style: const TextStyle(
+                                    color: Colors.black,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 9),
+                              ),
+                            );
+                          } else {
+                            final dateString = displayLabels[index];
+                            final isLatest = index == displayLabels.length - 1;
+                            return Text(
+                              DateFormat('MM/dd')
+                                  .format(DateTime.parse(dateString)),
+                              style: TextStyle(
+                                color: isLatest ? Colors.black : Colors.grey,
+                                fontWeight: isLatest
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                fontSize: 9,
+                              ),
+                            );
+                          }
                         }
                         return const Text('');
                       },
@@ -247,11 +399,14 @@ class SalesGraphWidget extends StatelessWidget {
                   touchTooltipData: BarTouchTooltipData(
                     getTooltipColor: (group) => const Color(0xFF86543C),
                     getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                      final dayData = aggregatedMap[chartDays[groupIndex]]!;
+                      final data = isComparing
+                          ? comparisonDataMap[displayLabels[groupIndex]]!
+                          : _aggregateSalesByDate(
+                              salesList)[displayLabels[groupIndex]]!;
                       return BarTooltipItem(
-                        "Total: ₱${dayData.totalCombined.toStringAsFixed(0)}\n"
-                        "High: ₱${dayData.goodSales.toStringAsFixed(0)}\n"
-                        "Low: ₱${dayData.badSales.toStringAsFixed(0)}",
+                        "Total: ₱${data.totalCombined.toStringAsFixed(0)}\n"
+                        "High: ₱${data.goodSales.toStringAsFixed(0)}\n"
+                        "Low: ₱${data.badSales.toStringAsFixed(0)}",
                         const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -260,50 +415,11 @@ class SalesGraphWidget extends StatelessWidget {
                     },
                   ),
                 ),
-
-                // GENERATING TRUE STACKED BARS HERE
-                barGroups: List.generate(chartDays.length, (index) {
-                  final String dateKey = chartDays[index];
-                  final _DailyStackedData dayData = aggregatedMap[dateKey]!;
-
-                  return BarChartGroupData(
-                    x: index,
-                    barRods: [
-                      BarChartRodData(
-                        toY: dayData.totalCombined > dynamicMaxY
-                            ? dynamicMaxY
-                            : dayData.totalCombined,
-                        width: 30,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(5),
-                          topRight: Radius.circular(5),
-                        ),
-                        // Using uniform colors across all bars
-                        rodStackItems: [
-                          // 1. Draw Bad Beans first (at the bottom) starting from 0
-                          BarChartRodStackItem(
-                            0,
-                            dayData.badSales,
-                            const Color(0xFF573826), // Bad Beans color
-                          ),
-                          // 2. Draw Good Beans on top of Bad Beans
-                          BarChartRodStackItem(
-                            dayData.badSales,
-                            dayData.totalCombined,
-                            const Color(0xFFD9A780), // Good Beans color
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                }),
+                barGroups: barGroups,
               ),
             ),
           ),
-
           const SizedBox(height: 5),
-
-          // Color Label Legend
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -342,7 +458,6 @@ class SalesGraphWidget extends StatelessWidget {
   }
 }
 
-// Simple logic state helper to keep track of combined totals per day
 class _DailyStackedData {
   final String dateString;
   double goodSales = 0;

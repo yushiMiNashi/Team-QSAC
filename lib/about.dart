@@ -111,9 +111,9 @@ class AboutPage extends StatelessWidget {
               _buildSectionTitle('team_title'.tr()),
               const SizedBox(height: 8),
               _buildDeveloperCard(
-                  "Joelou Emmanuel B. Bioc", 'Hardware & Lead Dev'),
+                  "Joelou Emmanuel B. Bioc", 'BUG'),
               _buildDeveloperCard("Jonnah Mae R. Turiao", 'Data Analysis & QA'),
-              _buildDeveloperCard("Ayumi V. Yamada", 'Mobile App & UI/UX'),
+              _buildDeveloperCard("Ayumi V. Yamada", 'Mobile App & Hardware & Project Lead'),
 
               const SizedBox(height: 24),
 
@@ -133,7 +133,7 @@ class AboutPage extends StatelessWidget {
                     fontWeight: FontWeight.bold, color: Color(0xFF573826)),
               ),
               const Text(
-                'Department of Information Technology', 
+                'Department of Computing Education', 
                 textAlign: TextAlign.center,
                 style:  TextStyle(color: Colors.grey, fontSize: 12),
               ),
